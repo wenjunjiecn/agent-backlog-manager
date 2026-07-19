@@ -1,52 +1,89 @@
 import { Request, Response, NextFunction } from 'express';
+import { tokenService } from '../../infrastructure/auth-service';
+import { Role } from '../../domain/auth';
 
-export interface AuthenticatedRequest extends Request {
-  role?: 'human' | 'agent';
+export interface AuthenticatedRequest extends Omit<Request, 'user'> {
+  role?: Role;
   user?: string;
+  tokenSub?: string;
+  sourceIp?: string;
+  userAgent?: string;
 }
 
-export const authMiddleware = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  const role = req.header('X-Role');
-  const user = req.header('X-User');
+function getClientIp(req: Request): string {
+  const forwarded = req.header('x-forwarded-for');
+  if (forwarded) return forwarded.split(',')[0].trim();
+  return req.socket?.remoteAddress || req.ip || 'unknown';
+}
 
-  if (!role || !user) {
-    return res.status(401).json({
-      error: 'Unauthorized',
-      message: 'Missing X-Role or X-User header. Role-based tracking is required.',
-    });
+export const authMiddleware = (req: Request, res: Response, next: NextFunction) => {
+  const r = req as AuthenticatedRequest;
+  const authHeader = r.header('Authorization');
+  r.sourceIp = getClientIp(r);
+  r.userAgent = r.header('User-Agent') || 'unknown';
+
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7);
+    try {
+      const payload = tokenService.verify(token);
+      r.role = payload.role;
+      r.user = payload.user;
+      r.tokenSub = payload.sub;
+      return next();
+    } catch {
+      return res.status(401).json({ error: 'Unauthorized', code: 'INVALID_TOKEN', message: 'Token is invalid or expired.' });
+    }
   }
 
-  if (role !== 'human' && role !== 'agent') {
-    return res.status(403).json({
-      error: 'Forbidden',
-      message: 'Invalid X-Role. Must be either "human" or "agent".',
-    });
+  const role = r.header('X-Role') as Role | undefined;
+  const user = r.header('X-User');
+
+  if (role && user) {
+    if (role !== 'human' && role !== 'agent') {
+      return res.status(403).json({ error: 'Forbidden', code: 'INVALID_ROLE', message: 'Invalid X-Role. Must be "human" or "agent".' });
+    }
+    console.warn(`[DEPRECATED] Legacy X-Role/X-User auth from ${r.sourceIp}. Migrate to JWT.`);
+    r.role = role;
+    r.user = user;
+    return next();
   }
 
-  req.role = role;
-  req.user = user;
-  next();
+  const queryToken = r.query.token as string | undefined;
+  if (queryToken) {
+    try {
+      const payload = tokenService.verify(queryToken);
+      r.role = payload.role;
+      r.user = payload.user;
+      r.tokenSub = payload.sub;
+      return next();
+    } catch {
+      return res.status(401).json({ error: 'Unauthorized', code: 'INVALID_TOKEN', message: 'Query token is invalid or expired.' });
+    }
+  }
+
+  return res.status(401).json({ error: 'Unauthorized', code: 'AUTH_REQUIRED', message: 'Authentication required.' });
 };
 
-export const requireRole = (allowedRoles: ('human' | 'agent')[]) => {
-  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    if (!req.role || !allowedRoles.includes(req.role)) {
-      return res.status(403).json({
-        error: 'Forbidden',
-        message: `Role "${req.role}" is not authorized for this operation. Allowed: [${allowedRoles.join(', ')}]`,
-      });
+export const requireRole = (allowedRoles: Role[]) => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const r = req as AuthenticatedRequest;
+    if (!r.role || !allowedRoles.includes(r.role)) {
+      return res.status(403).json({ error: 'Forbidden', code: 'ROLE_FORBIDDEN', message: `Role "${r.role}" not authorized. Allowed: [${allowedRoles.join(', ')}]` });
     }
     next();
   };
 };
 
-export const auditLogger = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+export const auditLogger = (req: Request, res: Response, next: NextFunction) => {
+  const r = req as AuthenticatedRequest;
   const start = Date.now();
   res.on('finish', () => {
-    const duration = Date.now() - start;
-    console.log(
-      `[AUDIT LOG] ${new Date().toISOString()} | User: ${req.user} | Role: ${req.role} | Method: ${req.method} | URL: ${req.originalUrl} | Status: ${res.statusCode} | Duration: ${duration}ms`
-    );
+    console.log(JSON.stringify({
+      level: 'info', msg: 'AUDIT', timestamp: new Date().toISOString(),
+      user: r.user, role: r.role, tokenSub: r.tokenSub,
+      method: r.method, url: r.originalUrl, status: res.statusCode,
+      duration: Date.now() - start, ip: r.sourceIp, ua: r.userAgent,
+    }));
   });
   next();
 };

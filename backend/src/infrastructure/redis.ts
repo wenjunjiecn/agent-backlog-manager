@@ -91,7 +91,22 @@ export const setCached = async (key: string, value: any, ttlSeconds = 300): Prom
 export const clearCachePattern = async (pattern: string): Promise<void> => {
   try {
     if (useRedis) {
-      const keys = await redis.keys(pattern);
+      // Use SCAN (non-blocking, cursor-based) instead of KEYS which blocks the
+      // Redis event loop in O(N) and can stall production instances.
+      const keys: string[] = [];
+      let cursor = '0';
+      do {
+        const [nextCursor, batch] = await redis.scan(
+          cursor,
+          'MATCH',
+          pattern,
+          'COUNT',
+          100
+        );
+        cursor = nextCursor;
+        if (batch.length > 0) keys.push(...batch);
+      } while (cursor !== '0');
+
       if (keys.length > 0) {
         await redis.del(...keys);
       }

@@ -1,0 +1,42 @@
+{
+  "app": {
+    "title": "ABM Platform",
+    "subtitle": "Backlog 治理平台 v2.0",
+    "roleHuman": "人类开发者",
+    "roleAgent": "AI 代理",
+    "tabDashboard": "治理大盘",
+    "tabBoard": "需求看板",
+    "propose": "提议需求",
+    "retry": "重试连接"
+  },
+  "dashboard": {
+    "totalStories": "Backlog 需求总数",
+    "pendingReview": "待审核需求",
+    "approvedActive": "已批准 / 激活中",
+    "done": "已完成需求",
+    "recentUpdates": "最近 Backlog 更新",
+    "governanceOverview": "Backlog 治理概览",
+    "approvalRate": "需求审批率",
+    "typeDistribution": "需求类型分布"
+  },
+  "story": {
+    "create": "提议新的 Backlog 需求",
+    "title": "标题",
+    "description": "详细描述",
+    "type": "需求类型",
+    "priority": "优先级",
+    "acceptanceCriteria": "验收标准",
+    "submit": "提交需求",
+    "cancel": "取消",
+    "addCriterion": "添加条目"
+  },
+  "status": {
+    "PENDING_REVIEW": "待审核",
+    "APPROVED": "已批准",
+    "REJECTED": "已拒绝",
+    "IN_PROGRESS": "开发中",
+    "DONE": "已完成",
+    "BLOCKED": "已阻塞",
+    "CANCELLED": "已取消"
+  }
+}

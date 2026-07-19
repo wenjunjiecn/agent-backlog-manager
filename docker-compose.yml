@@ -1,19 +1,4 @@
-version: '3.8'
-
 services:
-  postgres:
-    image: postgres:15-alpine
-    container_name: abm-postgres
-    restart: always
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgrespassword
-      POSTGRES_DB: abm
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-
   redis:
     image: redis:7-alpine
     container_name: abm-redis
@@ -22,6 +7,11 @@ services:
       - "6379:6379"
     volumes:
       - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   backend:
     build:
@@ -33,26 +23,41 @@ services:
       - "3001:3001"
     environment:
       - PORT=3001
-      - DATABASE_URL=postgresql://postgres:postgrespassword@postgres:5432/abm?schema=public
+      # SQLite: file stored on a named volume for persistence across restarts
+      - DATABASE_URL=file:/data/abm.db
       - REDIS_URL=redis://redis:6379
-      - NODE_ENV=development
+      - NODE_ENV=production
+      # Epic 1: Security
+      - JWT_SECRET=${JWT_SECRET:-please-change-in-production}
+      - ABM_AUTH_SECRET=${ABM_AUTH_SECRET:-please-change-in-production}
+      - ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
+      # Epic 3: Workflow
+      - AUTO_APPROVE_HUMAN_STORY=false
+      # Epic 8: MCP Agent Identity
+      - ABM_AGENT_ID=coder-agent-1
+      # Epic 9: Observability
+      - LOG_LEVEL=info
+    volumes:
+      # Persist SQLite database file across container restarts
+      - abmdata:/data
     depends_on:
-      - postgres
-      - redis
+      redis:
+        condition: service_healthy
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=/api
     container_name: abm-frontend
     restart: always
     ports:
       - "3000:3000"
-    environment:
-      - VITE_API_URL=http://localhost:3001/api
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
-  pgdata:
   redisdata:
+  abmdata:

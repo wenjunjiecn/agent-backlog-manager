@@ -1,5 +1,17 @@
-import { Story, StoryHistory, ExecutionLog, IStoryRepository, StoryType, StoryPriority, StoryStatus, ExecutionStatus } from '../domain/story';
+import {
+  Story, StoryHistory, ExecutionLog, IStoryRepository,
+  StoryType, StoryPriority, StoryStatus, ExecutionStatus,
+  isTransitionAllowed,
+} from '../domain/story';
 import { getCached, setCached } from '../infrastructure/redis';
+import { eventBus } from '../domain/events';
+import { NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../domain/errors';
+
+interface AuditContext {
+  sourceIp?: string;
+  userAgent?: string;
+  tokenSub?: string;
+}
 
 export class StoryService {
   constructor(private repo: IStoryRepository) {}
@@ -11,106 +23,96 @@ export class StoryService {
     priority: StoryPriority,
     acceptanceCriteria: string[],
     createdBy: string,
-    role: string
+    role: string,
+    audit?: AuditContext
   ): Promise<Story> {
-    // Audit rule check: anyone can create.
     const story = await this.repo.createStory({
-      title,
-      description,
-      type,
-      priority,
-      acceptanceCriteria,
+      title, description, type, priority,
+      acceptanceCriteria: acceptanceCriteria.map((text) => ({ text, checked: false })),
       createdBy,
     });
 
-    // If human created, we can auto-approve or keep as pending. Let's auto-approve human stories
-    if (role === 'human') {
-      return await this.repo.updateStory(
+    // Epic 3.2: No more auto-approve for humans (governance).
+    // Set AUTO_APPROVE_HUMAN_STORY=true to restore old behavior for demos.
+    if (role === 'human' && process.env.AUTO_APPROVE_HUMAN_STORY === 'true') {
+      const updated = await this.repo.updateStory(
         story.id,
         { status: 'APPROVED', reviewedBy: createdBy, reviewComment: 'Auto-approved by human creator' },
-        createdBy,
-        'REVIEW_APPROVED',
+        createdBy, 'REVIEW_APPROVED',
         { status: { from: 'PENDING_REVIEW', to: 'APPROVED' } },
-        'Auto-approved by human creator'
+        'Auto-approved by human creator', audit
       );
+      eventBus.emitStory({ type: 'story.created', storyId: updated.id, payload: updated, timestamp: new Date().toISOString() });
+      return updated;
     }
 
+    eventBus.emitStory({ type: 'story.created', storyId: story.id, payload: story, timestamp: new Date().toISOString() });
     return story;
   }
 
   async getStoryDetails(id: number): Promise<{ story: Story; history: StoryHistory[]; executionLogs: ExecutionLog[] }> {
-    const story = await this.repo.getStoryById(id);
-    if (!story) {
-      throw new Error(`Story with ID ${id} not found`);
-    }
-
-    const history = await this.repo.getHistory(id);
-    const executionLogs = await this.repo.getExecutionLogs(id);
-
+    const [story, history, executionLogs] = await Promise.all([
+      this.repo.getStoryById(id),
+      this.repo.getHistory(id),
+      this.repo.getExecutionLogs(id),
+    ]);
+    if (!story) throw new NotFoundError(`Story with ID ${id} not found`);
     return { story, history, executionLogs };
   }
 
-  async listStories(filters: { status?: StoryStatus; priority?: StoryPriority; type?: StoryType }): Promise<Story[]> {
-    // Generate simple Redis key based on query filters
-    const cacheKey = `stories:list:${filters.status || 'all'}:${filters.priority || 'all'}:${filters.type || 'all'}`;
-    const cached = await getCached<Story[]>(cacheKey);
-    if (cached) {
-      return cached;
-    }
-
-    const stories = await this.repo.listStories(filters);
-    await setCached(cacheKey, stories, 60); // cache for 60 seconds
-    return stories;
+  async getStoryHistory(id: number): Promise<StoryHistory[]> {
+    const story = await this.repo.getStoryById(id);
+    if (!story) throw new NotFoundError(`Story with ID ${id} not found`);
+    return this.repo.getHistory(id);
   }
 
-  async reviewStory(
-    id: number,
-    approve: boolean,
-    reviewedBy: string,
-    comment?: string
-  ): Promise<Story> {
-    const story = await this.repo.getStoryById(id);
-    if (!story) {
-      throw new Error(`Story with ID ${id} not found`);
-    }
+  async listStories(filters: {
+    status?: StoryStatus; priority?: StoryPriority; type?: StoryType;
+    assignee?: string; sprintId?: number; tagId?: number;
+    page?: number; pageSize?: number; search?: string;
+  }): Promise<{ stories: Story[]; total: number }> {
+    // Cache key includes pagination & search (Epic 9.1)
+    const cacheKey = `stories:list:${filters.status || 'all'}:${filters.priority || 'all'}:${filters.type || 'all'}:${filters.assignee || 'all'}:${filters.sprintId || 'all'}:${filters.tagId || 'all'}:${filters.page || 1}:${filters.pageSize || 50}:${filters.search || 'none'}`;
+    const cached = await getCached<{ stories: Story[]; total: number }>(cacheKey);
+    if (cached) return cached;
 
+    const result = await this.repo.listStories(filters);
+    await setCached(cacheKey, result, 60);
+    return result;
+  }
+
+  async reviewStory(id: number, approve: boolean, reviewedBy: string, comment?: string, audit?: AuditContext): Promise<Story> {
+    const story = await this.repo.getStoryById(id);
+    if (!story) throw new NotFoundError(`Story with ID ${id} not found`);
     if (story.status !== 'PENDING_REVIEW') {
-      throw new Error(`Story ${id} is not in PENDING_REVIEW status (current: ${story.status})`);
+      throw new ConflictError(`Story ${id} is not in PENDING_REVIEW status (current: ${story.status})`);
     }
 
     const targetStatus: StoryStatus = approve ? 'APPROVED' : 'REJECTED';
     const action = approve ? 'REVIEW_APPROVED' : 'REVIEW_REJECTED';
 
     const updated = await this.repo.updateStory(
-      id,
-      {
-        status: targetStatus,
-        reviewedBy,
-        reviewComment: comment,
-      },
-      reviewedBy,
-      action,
+      id, { status: targetStatus, reviewedBy, reviewComment: comment },
+      reviewedBy, action,
       { status: { from: 'PENDING_REVIEW', to: targetStatus } },
-      comment
+      comment, audit
     );
 
+    eventBus.emitStory({ type: 'story.reviewed', storyId: id, payload: updated, timestamp: new Date().toISOString() });
     return updated;
   }
 
   async updateStory(
     id: number,
-    fields: Partial<Omit<Story, 'id' | 'status' | 'createdAt' | 'updatedAt' | 'reviewedBy' | 'reviewComment'>>,
-    changedBy: string
+    fields: Partial<Omit<Story, 'id' | 'status' | 'createdAt' | 'updatedAt' | 'reviewedBy' | 'reviewComment' | 'tags'>>,
+    changedBy: string,
+    audit?: AuditContext
   ): Promise<Story> {
     const story = await this.repo.getStoryById(id);
-    if (!story) {
-      throw new Error(`Story with ID ${id} not found`);
-    }
+    if (!story) throw new NotFoundError(`Story with ID ${id} not found`);
 
-    // Keep track of changes for audit log
     const changes: any = {};
     const dataToUpdate: any = {};
-
     for (const key of Object.keys(fields)) {
       const val = (fields as any)[key];
       const oldVal = (story as any)[key];
@@ -119,20 +121,10 @@ export class StoryService {
         dataToUpdate[key] = val;
       }
     }
+    if (Object.keys(dataToUpdate).length === 0) return story;
 
-    if (Object.keys(dataToUpdate).length === 0) {
-      return story; // no changes
-    }
-
-    const updated = await this.repo.updateStory(
-      id,
-      dataToUpdate,
-      changedBy,
-      'MODIFIED',
-      changes,
-      'Story fields updated'
-    );
-
+    const updated = await this.repo.updateStory(id, dataToUpdate, changedBy, 'MODIFIED', changes, 'Story fields updated', audit);
+    eventBus.emitStory({ type: 'story.updated', storyId: id, payload: updated, timestamp: new Date().toISOString() });
     return updated;
   }
 
@@ -140,35 +132,34 @@ export class StoryService {
     id: number,
     status: StoryStatus,
     changedBy: string,
-    role: string
+    role: string,
+    audit?: AuditContext
   ): Promise<Story> {
     const story = await this.repo.getStoryById(id);
-    if (!story) {
-      throw new Error(`Story with ID ${id} not found`);
-    }
+    if (!story) throw new NotFoundError(`Story with ID ${id} not found`);
 
-    // Enforce Human-in-the-loop dev boundary
-    // Agent can only transition an APPROVED story to IN_PROGRESS or IN_PROGRESS to DONE
+    // Agent boundary
     if (role === 'agent') {
       if (story.status !== 'APPROVED' && story.status !== 'IN_PROGRESS') {
-        throw new Error(`Agent cannot update status. Story must be APPROVED or IN_PROGRESS (current: ${story.status})`);
+        throw new ForbiddenError(`Agent cannot update status. Story must be APPROVED or IN_PROGRESS (current: ${story.status})`);
       }
       if (status !== 'IN_PROGRESS' && status !== 'DONE') {
-        throw new Error(`Agent can only transition to IN_PROGRESS or DONE (requested: ${status})`);
+        throw new ValidationError(`Agent can only transition to IN_PROGRESS or DONE (requested: ${status})`);
       }
+    }
+
+    // Explicit state machine (Epic 3.1)
+    if (!isTransitionAllowed(story.status, status)) {
+      throw new ConflictError(`Invalid status transition: ${story.status} → ${status}. Allowed: [${(story.status && (await import('../domain/story')).ALLOWED_TRANSITIONS[story.status]?.join(', ')) || 'none'}]`);
     }
 
     const changes = { status: { from: story.status, to: status } };
-
     const updated = await this.repo.updateStory(
-      id,
-      { status },
-      changedBy,
-      'STATUS_CHANGED',
-      changes,
-      `Status updated by ${role} (${changedBy})`
+      id, { status }, changedBy, 'STATUS_CHANGED', changes,
+      `Status updated by ${role} (${changedBy})`, audit
     );
 
+    eventBus.emitStory({ type: 'story.status_changed', storyId: id, payload: updated, timestamp: new Date().toISOString() });
     return updated;
   }
 
@@ -177,26 +168,74 @@ export class StoryService {
     agentId: string,
     status: ExecutionStatus,
     logs: string,
-    outputData?: any
+    outputData?: any,
+    audit?: AuditContext
   ): Promise<ExecutionLog> {
     const story = await this.repo.getStoryById(storyId);
-    if (!story) {
-      throw new Error(`Story with ID ${storyId} not found`);
+    if (!story) throw new NotFoundError(`Story with ID ${storyId} not found`);
+
+    // Story must be IN_PROGRESS or APPROVED to receive execution logs
+    if (story.status !== 'IN_PROGRESS' && story.status !== 'APPROVED' && story.status !== 'DONE') {
+      throw new ConflictError(`Cannot add execution log. Story status must be IN_PROGRESS, APPROVED, or DONE (current: ${story.status})`);
     }
 
-    // Story must be IN_PROGRESS or APPROVED or DONE to receive execution logs.
-    const log = await this.repo.addExecutionLog({
-      storyId,
-      agentId,
-      status,
-      logs,
-      outputData,
-    });
+    const log = await this.repo.addExecutionLog({ storyId, agentId, status, logs, outputData });
 
-    // Automatically update story status based on execution result (if successful run)
-    // For example, if status is SUCCESS, let's keep it or transition.
-    // Usually the Agent updates story status to DONE themselves, but registering execution log is a good anchor.
+    // Epic 3.3: Auto-rollback on failure
+    if (status === 'FAILED' && story.status === 'IN_PROGRESS') {
+      await this.repo.updateStory(
+        storyId,
+        { status: 'APPROVED' },
+        agentId,
+        'EXECUTION_FAILED_ROLLBACK',
+        { status: { from: 'IN_PROGRESS', to: 'APPROVED' } },
+        `Execution failed. Auto-rolled back to APPROVED. Log: ${logs.slice(0, 200)}`,
+        audit
+      );
+      eventBus.emitStory({ type: 'story.status_changed', storyId, payload: { ...story, status: 'APPROVED' }, timestamp: new Date().toISOString() });
+    }
 
+    eventBus.emitStory({ type: 'execution.logged', storyId, payload: log, timestamp: new Date().toISOString() });
     return log;
   }
+
+  // Epic 3.4: Batch review
+  async bulkReview(ids: number[], approve: boolean, reviewedBy: string, comment?: string, audit?: AuditContext): Promise<{ success: number[]; failed: { id: number; error: string }[] }> {
+    const success: number[] = [];
+    const failed: { id: number; error: string }[] = [];
+    for (const id of ids.slice(0, 50)) {
+      try {
+        await this.reviewStory(id, approve, reviewedBy, comment, audit);
+        success.push(id);
+      } catch (err: any) {
+        failed.push({ id, error: err.message });
+      }
+    }
+    return { success, failed };
+  }
+
+  // Epic 2.4: Toggle criterion
+  async toggleCriterion(storyId: number, index: number, checked: boolean): Promise<Story> {
+    return this.repo.toggleCriterion(storyId, index, checked);
+  }
+
+  // Sprint
+  async createSprint(data: { name: string; goal?: string; startDate: string; endDate: string; status?: string }): Promise<any> {
+    return this.repo.createSprint({
+      name: data.name, goal: data.goal,
+      startDate: new Date(data.startDate), endDate: new Date(data.endDate),
+      status: (data.status as any) || 'PLANNED',
+    });
+  }
+  async listSprints() { return this.repo.listSprints(); }
+  async updateSprint(id: number, data: any) { return this.repo.updateSprint(id, data); }
+
+  // Tags
+  async listTags() { return this.repo.listTags(); }
+  async attachTag(storyId: number, tagId: number) { return this.repo.attachTag(storyId, tagId); }
+  async detachTag(storyId: number, tagId: number) { return this.repo.detachTag(storyId, tagId); }
+
+  // Notifications
+  async listNotifications(userId: string, unreadOnly?: boolean) { return this.repo.listNotifications(userId, unreadOnly); }
+  async markNotificationRead(id: number) { return this.repo.markNotificationRead(id); }
 }

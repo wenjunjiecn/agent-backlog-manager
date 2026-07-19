@@ -1,0 +1,42 @@
+{
+  "app": {
+    "title": "ABM Platform",
+    "subtitle": "Backlog Governance Platform v2.0",
+    "roleHuman": "Human Developer",
+    "roleAgent": "AI Agent",
+    "tabDashboard": "Dashboard",
+    "tabBoard": "Backlog Board",
+    "propose": "Propose Story",
+    "retry": "Retry"
+  },
+  "dashboard": {
+    "totalStories": "Total Backlog",
+    "pendingReview": "Pending Review",
+    "approvedActive": "Approved / Active",
+    "done": "Completed",
+    "recentUpdates": "Recent Updates",
+    "governanceOverview": "Governance Overview",
+    "approvalRate": "Approval Rate",
+    "typeDistribution": "Type Distribution"
+  },
+  "story": {
+    "create": "Propose New Backlog Story",
+    "title": "Title",
+    "description": "Description",
+    "type": "Type",
+    "priority": "Priority",
+    "acceptanceCriteria": "Acceptance Criteria",
+    "submit": "Submit Story",
+    "cancel": "Cancel",
+    "addCriterion": "Add Item"
+  },
+  "status": {
+    "PENDING_REVIEW": "Pending",
+    "APPROVED": "Approved",
+    "REJECTED": "Rejected",
+    "IN_PROGRESS": "In Progress",
+    "DONE": "Done",
+    "BLOCKED": "Blocked",
+    "CANCELLED": "Cancelled"
+  }
+}

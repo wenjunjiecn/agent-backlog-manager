@@ -1,11 +1,23 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import dotenv from 'dotenv';
+import { randomUUID } from 'crypto';
+import cron from 'node-cron';
+import { nanoid } from 'nanoid';
+import promClient from 'prom-client';
+
 import { StoryRepository } from './infrastructure/story-repository';
 import { StoryService } from './application/story-service';
 import { StoryController } from './interfaces/controllers/story-controller';
+import { AuthController } from './interfaces/controllers/auth-controller';
+import { SprintController } from './interfaces/controllers/sprint-controller';
+import { NotificationController } from './interfaces/controllers/notification-controller';
 import { authMiddleware, requireRole, auditLogger } from './interfaces/middlewares/auth';
+import { asyncHandler, errorHandler } from './interfaces/middlewares/error-handler';
 import { createMcpServer } from './interfaces/mcp/mcp-handler';
+import { eventBus, StoryEvent } from './domain/events';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 
 dotenv.config();
@@ -13,96 +25,254 @@ dotenv.config();
 const app = express();
 const port = process.env.PORT || 3001;
 
-// CORS configuration - support custom headers like X-Role, X-User
+// ============================================================
+// Epic 1.3: Body size limit + JSON parser
+// ============================================================
+app.use(express.json({ limit: '256kb' }));
+
+// ============================================================
+// Epic 1.2: Helmet security headers
+// ============================================================
+app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+
+// ============================================================
+// Epic 1.2: CORS whitelist
+// ============================================================
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000').split(',').map((s) => s.trim());
 app.use(
   cors({
-    origin: '*',
-    allowedHeaders: ['Content-Type', 'X-Role', 'X-User'],
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error(`Origin ${origin} not allowed by CORS`));
+      }
+    },
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Role', 'X-User'],
+    credentials: true,
   })
 );
 
-app.use(express.json());
+// ============================================================
+// Epic 9.3: Prometheus metrics
+// ============================================================
+const httpDuration = new promClient.Histogram({
+  name: 'http_request_duration_seconds',
+  help: 'Duration of HTTP requests in seconds',
+  labelNames: ['method', 'route', 'status'],
+  buckets: [0.01, 0.05, 0.1, 0.2, 0.5, 1, 2, 5],
+});
+const storiesCounter = new promClient.Counter({
+  name: 'stories_total',
+  help: 'Total stories by status and type',
+  labelNames: ['status', 'type'],
+});
+const mcpToolCounter = new promClient.Counter({
+  name: 'mcp_tool_calls_total',
+  help: 'Total MCP tool calls',
+  labelNames: ['tool', 'status'],
+});
+promClient.register.setDefaultLabels({ app: 'abm-backend' });
 
-// Initialize Repository and Service
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    const duration = (Date.now() - start) / 1000;
+    httpDuration.labels(req.method, req.route?.path || req.path, String(res.statusCode)).observe(duration);
+  });
+  next();
+});
+
+// ============================================================
+// Epic 1.3: Rate limiting
+// ============================================================
+const writeLimiter = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
+const readLimiter = rateLimit({ windowMs: 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false });
+
+// ============================================================
+// Dependency injection
+// ============================================================
 const storyRepo = new StoryRepository();
 const storyService = new StoryService(storyRepo);
 const storyController = new StoryController(storyService);
+const authController = new AuthController();
+const sprintController = new SprintController(storyService);
+const notificationController = new NotificationController(storyService);
 
-// -------------------------------------------------------------
-// MCP Server SSE Transport Routes
-// -------------------------------------------------------------
+// ============================================================
+// Auth routes (Epic 1.1)
+// ============================================================
+app.post('/api/auth/token', asyncHandler(authController.token));
+app.get('/api/auth/me', authMiddleware, asyncHandler(authController.me));
+
+// ============================================================
+// Epic 9.3: Metrics endpoint
+// ============================================================
+app.get('/metrics', async (req, res) => {
+  res.set('Content-Type', promClient.register.contentType);
+  res.end(await promClient.register.metrics());
+});
+
+// Health checks (Epic 9.2)
+app.get('/health', (req, res) => res.json({ status: 'healthy', timestamp: new Date().toISOString() }));
+app.get('/health/ready', async (req, res) => {
+  try {
+    const { prisma } = await import('./infrastructure/db');
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ status: 'ready', db: 'up', timestamp: new Date().toISOString() });
+  } catch (err) {
+    res.status(503).json({ status: 'not_ready', db: 'down', error: (err as Error).message });
+  }
+});
+
+// ============================================================
+// MCP Server SSE Transport (Epic 8.2: agentId passthrough)
+// ============================================================
 const mcpServer = createMcpServer(storyService);
-const mcpTransports = new Map<string, SSEServerTransport>();
+
+interface McpSession {
+  transport: SSEServerTransport;
+  timeout: ReturnType<typeof setTimeout>;
+}
+const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+const mcpTransports = new Map<string, McpSession>();
+
+function clearMcpSession(sessionId: string) {
+  const session = mcpTransports.get(sessionId);
+  if (!session) return;
+  clearTimeout(session.timeout);
+  mcpTransports.delete(sessionId);
+  console.log(JSON.stringify({ level: 'info', msg: 'MCP session cleared', sessionId }));
+}
+
+function refreshMcpSessionTimer(sessionId: string) {
+  const session = mcpTransports.get(sessionId);
+  if (!session) return;
+  clearTimeout(session.timeout);
+  session.timeout = setTimeout(() => {
+    try { session.transport.close?.(); } catch {}
+    clearMcpSession(sessionId);
+  }, SESSION_TIMEOUT_MS);
+}
 
 app.get('/api/mcp/sse', async (req, res) => {
-  const sessionId = Math.random().toString(36).substring(7);
-  console.log(`[MCP SSE] New connection session: ${sessionId}`);
-  
+  const sessionId = randomUUID();
+  console.log(JSON.stringify({ level: 'info', msg: 'MCP SSE new connection', sessionId }));
   const transport = new SSEServerTransport(`/api/mcp/message?sessionId=${sessionId}`, res);
-  mcpTransports.set(sessionId, transport);
-  
-  req.on('close', () => {
-    console.log(`[MCP SSE] Connection closed for session: ${sessionId}`);
-    mcpTransports.delete(sessionId);
-  });
-  
+  mcpTransports.set(sessionId, { transport, timeout: setTimeout(() => clearMcpSession(sessionId), SESSION_TIMEOUT_MS) });
+  req.on('close', () => clearMcpSession(sessionId));
   await mcpServer.connect(transport);
 });
 
 app.post('/api/mcp/message', async (req, res) => {
   const sessionId = req.query.sessionId as string;
-  if (!sessionId) {
-    return res.status(400).json({ error: 'Missing sessionId query parameter' });
-  }
-  
-  const transport = mcpTransports.get(sessionId);
-  if (!transport) {
-    return res.status(404).json({ error: 'Session not found' });
-  }
-  
-  await transport.handlePostMessage(req, res);
+  if (!sessionId) return res.status(400).json({ error: 'Missing sessionId' });
+  const session = mcpTransports.get(sessionId);
+  if (!session) return res.status(404).json({ error: 'Session not found or expired' });
+  refreshMcpSessionTimer(sessionId);
+  await session.transport.handlePostMessage(req, res);
 });
 
-// -------------------------------------------------------------
+// ============================================================
 // REST API Routes
-// -------------------------------------------------------------
-// Apply general auth and logging to REST APIs
+// ============================================================
 app.use('/api/stories', authMiddleware, auditLogger);
+app.use('/api/sprints', authMiddleware, auditLogger);
+app.use('/api/notifications', authMiddleware, auditLogger);
 
-// Create story
-app.post('/api/stories', storyController.create);
+// Story CRUD
+app.post('/api/stories', writeLimiter, asyncHandler(storyController.create));
+app.get('/api/stories', readLimiter, asyncHandler(storyController.list));
+app.get('/api/stories/export', readLimiter, asyncHandler(storyController.export));
+app.get('/api/stories/:id', asyncHandler(storyController.getById));
+app.put('/api/stories/:id', requireRole(['human']), writeLimiter, asyncHandler(storyController.update));
+app.post('/api/stories/:id/review', requireRole(['human']), writeLimiter, asyncHandler(storyController.review));
+app.post('/api/stories/bulk/review', requireRole(['human']), writeLimiter, asyncHandler(storyController.bulkReview));
+app.post('/api/stories/:id/status', writeLimiter, asyncHandler(storyController.updateStatus));
+app.post('/api/stories/:id/execute', requireRole(['agent']), writeLimiter, asyncHandler(storyController.submitExecution));
+app.get('/api/stories/:id/history', asyncHandler(storyController.getHistory));
+app.patch('/api/stories/:id/criteria/:index', writeLimiter, asyncHandler(storyController.toggleCriterion));
+app.post('/api/stories/:id/tags', writeLimiter, asyncHandler(storyController.attachTag));
+app.delete('/api/stories/:id/tags/:tagId', writeLimiter, asyncHandler(storyController.detachTag));
 
-// List stories
-app.get('/api/stories', storyController.list);
+// Sprint CRUD (human only for write)
+app.get('/api/sprints', asyncHandler(sprintController.list));
+app.post('/api/sprints', requireRole(['human']), writeLimiter, asyncHandler(sprintController.create));
+app.put('/api/sprints/:id', requireRole(['human']), writeLimiter, asyncHandler(sprintController.update));
 
-// Get story detail by ID
-app.get('/api/stories/:id', storyController.getById);
+// Tags
+app.get('/api/tags', async (req, res) => { res.json(await storyService.listTags()); });
 
-// Update story fields (Human only)
-app.put('/api/stories/:id', requireRole(['human']), storyController.update);
+// Notifications
+app.get('/api/notifications', asyncHandler(notificationController.list));
+app.patch('/api/notifications/:id/read', asyncHandler(notificationController.markRead));
 
-// Review story (Human only)
-app.post('/api/stories/:id/review', requireRole(['human']), storyController.review);
+// ============================================================
+// Epic 4.1: SSE story stream
+// ============================================================
+app.get('/api/stories/stream', authMiddleware, (req: any, res) => {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write(`event: connected\ndata: ${JSON.stringify({ user: req.user, role: req.role })}\n\n`);
 
-// Update status (Agent or Human)
-app.post('/api/stories/:id/status', storyController.updateStatus);
+  // Heartbeat every 30s
+  const heartbeat = setInterval(() => {
+    res.write(`:heartbeat ${Date.now()}\n\n`);
+  }, 30000);
 
-// Submit execution logs (Agent only)
-app.post('/api/stories/:id/execute', requireRole(['agent']), storyController.submitExecution);
+  const listener = (event: StoryEvent) => {
+    res.write(`event: ${event.type}\nid: ${nanoid()}\ndata: ${JSON.stringify(event)}\n\n`);
+  };
+  eventBus.subscribe(listener);
 
-// Get change history audit log
-app.get('/api/stories/:id/history', storyController.getHistory);
-
-// Health check endpoint
-app.get('/health', (req, res) => {
-  res.json({ status: 'healthy', timestamp: new Date().toISOString() });
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    eventBus.off('story:event', listener);
+  });
 });
 
-// Start Server
+// ============================================================
+// Epic 4.2: Cron — SLA notifications (every 5 min)
+// ============================================================
+cron.schedule('*/5 * * * *', async () => {
+  try {
+    const { stories } = await storyService.listStories({ status: 'PENDING_REVIEW', pageSize: 1000 });
+    const now = Date.now();
+    for (const story of stories) {
+      const ageMin = (now - new Date(story.createdAt).getTime()) / 60000;
+      if (story.priority === 'P0' && ageMin > 15) {
+        await storyRepo.createNotification({
+          userId: 'admin-developer', type: 'P0_SLA',
+          title: `P0 需求待审批超时: STORY-${story.id}`,
+          body: `P0 需求「${story.title}」已等待 ${Math.round(ageMin)} 分钟，请立即审批。`,
+          payload: { storyId: story.id, ageMinutes: Math.round(ageMin) },
+        });
+      } else if (ageMin > 60) {
+        await storyRepo.createNotification({
+          userId: 'admin-developer', type: 'PENDING_REVIEW_SLA',
+          title: `需求待审批超时: STORY-${story.id}`,
+          body: `需求「${story.title}」已等待 ${Math.round(ageMin)} 分钟。`,
+          payload: { storyId: story.id, ageMinutes: Math.round(ageMin) },
+        });
+      }
+    }
+  } catch (err) {
+    console.error(JSON.stringify({ level: 'error', msg: 'Cron SLA check failed', error: (err as Error).message }));
+  }
+});
+
+// Centralized error handler
+app.use(errorHandler);
+
 app.listen(port, () => {
   console.log(`===============================================`);
   console.log(` ABM Backend running on port: ${port}`);
-  console.log(` REST APIs base: http://localhost:${port}/api`);
-  console.log(` MCP Server SSE endpoint: http://localhost:${port}/api/mcp/sse`);
+  console.log(` REST APIs: http://localhost:${port}/api`);
+  console.log(` MCP SSE: http://localhost:${port}/api/mcp/sse`);
+  console.log(` Metrics: http://localhost:${port}/metrics`);
   console.log(`===============================================`);
 });

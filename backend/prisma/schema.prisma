@@ -1,5 +1,5 @@
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -13,31 +13,92 @@ model Story {
   description        String
   type               String         // feature, bug, optimization, refactor, security
   priority           String         // P0, P1, P2, P3
-  status             String         @default("PENDING_REVIEW") // CREATED, PENDING_REVIEW, APPROVED, REJECTED, IN_PROGRESS, DONE
-  acceptanceCriteria String         // Serialized JSON array of strings
+  status             String         @default("PENDING_REVIEW") // PENDING_REVIEW, APPROVED, REJECTED, IN_PROGRESS, DONE, BLOCKED, CANCELLED
+  acceptanceCriteria String         // Serialized JSON: [{ text: string, checked: boolean }]
+  assignee           String?
+  estimate           Int?           // Story points: 1, 2, 3, 5, 8, 13
+  dueDate            DateTime?      @map("due_date")
   createdBy          String
   reviewedBy         String?
   reviewComment      String?
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
+
+  sprintId           Int?           @map("sprint_id")
+  sprint             Sprint?        @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+
+  tags               StoryTag[]
   histories          StoryHistory[]
   executionLogs      ExecutionLog[]
 
+  @@index([status])
+  @@index([priority])
+  @@index([type])
+  @@index([createdBy])
+  @@index([assignee])
+  @@index([sprintId])
+  @@index([status, priority])
   @@map("stories")
+}
+
+model Sprint {
+  id          Int      @id @default(autoincrement())
+  name        String
+  goal        String?
+  startDate   DateTime @map("start_date")
+  endDate     DateTime @map("end_date")
+  status      String   @default("PLANNED") // PLANNED, ACTIVE, COMPLETED, CANCELLED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  stories     Story[]
+
+  @@index([status])
+  @@map("sprints")
+}
+
+model Tag {
+  id          Int         @id @default(autoincrement())
+  name        String      @unique
+  color       String      @default("#6366f1")
+  createdAt   DateTime    @default(now())
+
+  stories     StoryTag[]
+
+  @@map("tags")
+}
+
+model StoryTag {
+  storyId    Int      @map("story_id")
+  story      Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  tagId      Int      @map("tag_id")
+  tag        Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  @@id([storyId, tagId])
+  @@index([tagId])
+  @@map("story_tags")
 }
 
 model StoryHistory {
   id          Int      @id @default(autoincrement())
   storyId     Int      @map("story_id")
   story       Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
-  action      String   // CREATED, STATUS_CHANGED, MODIFIED, COMMENTED
+  action      String   // CREATED, STATUS_CHANGED, MODIFIED, COMMENTED, REVIEW_APPROVED, REVIEW_REJECTED, EXECUTION_FAILED_ROLLBACK
   fromStatus  String?  @map("from_status")
   toStatus    String?  @map("to_status")
   changedBy   String   @map("changed_by")
   changes     String?  @map("changes") // Serialized JSON object
   comment     String?
+  sourceIp    String?  @map("source_ip")
+  userAgent   String?  @map("user_agent")
+  tokenSub    String?  @map("token_sub")
   createdAt   DateTime @default(now()) @map("created_at")
 
+  @@index([storyId])
+  @@index([action])
+  @@index([changedBy])
   @@map("story_histories")
 }
 
@@ -51,5 +112,57 @@ model ExecutionLog {
   outputData  String?  @map("output_data") // Serialized JSON object
   createdAt   DateTime @default(now()) @map("created_at")
 
+  @@index([storyId])
+  @@index([status])
+  @@index([agentId])
   @@map("execution_logs")
+}
+
+model Notification {
+  id        Int       @id @default(autoincrement())
+  userId    String    @map("user_id")
+  type      String    // PENDING_REVIEW_SLA, P0_SLA, STORY_REVIEWED, EXECUTION_FAILED, etc.
+  title     String
+  body      String
+  payload   String?   // Serialized JSON
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([readAt])
+  @@index([type])
+  @@map("notifications")
+}
+
+model WebhookConfig {
+  id        Int      @id @default(autoincrement())
+  url       String
+  secret    String
+  events    String   // Serialized JSON array: ["story.created", "story.reviewed", ...]
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  deliveries WebhookDelivery[]
+
+  @@index([enabled])
+  @@map("webhook_configs")
+}
+
+model WebhookDelivery {
+  id           Int       @id @default(autoincrement())
+  webhookId    Int       @map("webhook_id")
+  webhook      WebhookConfig @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  event        String
+  payload      String    // Serialized JSON
+  statusCode   Int?      @map("status_code")
+  response     String?
+  status       String    @default("PENDING") // PENDING, SUCCESS, FAILED
+  attempts     Int       @default(0)
+  nextRetryAt  DateTime? @map("next_retry_at")
+  createdAt    DateTime  @default(now())
+
+  @@index([webhookId])
+  @@index([status])
+  @@map("webhook_deliveries")
 }
