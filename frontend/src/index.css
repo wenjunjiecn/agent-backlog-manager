@@ -3,15 +3,20 @@
 @tailwind utilities;
 
 /* ============================================================
-   设计令牌与全局基础样式
+   设计令牌与全局基础样式 — 企业级浅色主题
    ============================================================ */
 @layer base {
   :root {
-    --bg-base: #08090d;
-    --bg-card: #121420;
-    --border-subtle: rgba(255, 255, 255, 0.06);
-    --border-default: rgba(255, 255, 255, 0.1);
-    --accent: #6366f1;
+    --bg-base: #F8FAFC;
+    --bg-surface: #FFFFFF;
+    --border-subtle: #F1F5F9;
+    --border-default: #E2E8F0;
+    --border-strong: #CBD5E1;
+    --ink-primary: #0F172A;
+    --ink-secondary: #334155;
+    --ink-tertiary: #64748B;
+    --ink-quaternary: #94A3B8;
+    --accent: #4F46E5;
   }
 
   html {
@@ -23,44 +28,38 @@
 
   body {
     background-color: var(--bg-base);
-    background-image:
-      radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.10) 0px, transparent 50%),
-      radial-gradient(at 100% 0%, rgba(168, 85, 247, 0.08) 0px, transparent 50%),
-      radial-gradient(at 50% 100%, rgba(6, 182, 212, 0.05) 0px, transparent 50%);
-    background-attachment: fixed;
-    color: #e2e8f0;
+    color: var(--ink-primary);
   }
 
   /* 选中态 */
   ::selection {
-    background-color: rgba(99, 102, 241, 0.35);
-    color: #ffffff;
+    background-color: rgba(79, 70, 229, 0.15);
+    color: var(--ink-primary);
   }
 
-  /* 焦点态可见性 */
+  /* 焦点态可见性 — WCAG AA */
   :focus-visible {
-    outline: 2px solid rgba(99, 102, 241, 0.6);
+    outline: 2px solid rgba(79, 70, 229, 0.6);
     outline-offset: 2px;
     border-radius: 4px;
   }
 
-  /* 滚动条 - 精致玻璃风 */
+  /* 滚动条 — 克制浅色风 */
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 10px;
+    height: 10px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
-    border-radius: 4px;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(99, 102, 241, 0.18);
-    border-radius: 4px;
+    background: #CBD5E1;
+    border-radius: 5px;
     border: 2px solid transparent;
     background-clip: padding-box;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(99, 102, 241, 0.35);
+    background: #94A3B8;
     background-clip: padding-box;
     border: 2px solid transparent;
   }
@@ -71,7 +70,7 @@
   /* Firefox */
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(99, 102, 241, 0.25) transparent;
+    scrollbar-color: #CBD5E1 transparent;
   }
 
   /* 表单元素继承字体 */
@@ -81,77 +80,69 @@
 }
 
 /* ============================================================
-   玻璃拟态组件预设
+   组件预设 — 浅色卡片,保留 .glass-panel 类名以向后兼容
    ============================================================ */
 @layer components {
+  /* 静态卡片(原 glass-panel) */
   .glass-panel {
-    background: rgba(18, 20, 32, 0.7);
-    backdrop-filter: blur(12px) saturate(140%);
-    -webkit-backdrop-filter: blur(12px) saturate(140%);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04), 0 1px 3px 0 rgba(15, 23, 42, 0.06);
   }
 
   .glass-panel-flat {
-    background: rgba(18, 20, 32, 0.5);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    border: 1px solid rgba(255, 255, 255, 0.05);
+    background: #F8FAFC;
+    border: 1px solid #F1F5F9;
   }
 
+  /* 可交互卡片(原 glass-panel-interactive) */
   .glass-panel-interactive {
-    background: rgba(18, 20, 32, 0.6);
-    backdrop-filter: blur(12px) saturate(140%);
-    -webkit-backdrop-filter: blur(12px) saturate(140%);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   }
-
   .glass-panel-interactive:hover {
-    background: rgba(24, 26, 40, 0.85);
-    border-color: rgba(99, 102, 241, 0.35);
-    transform: translateY(-2px);
-    box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
-      0 16px 40px -16px rgba(0, 0, 0, 0.6),
-      0 0 0 1px rgba(99, 102, 241, 0.2);
+    border-color: #CBD5E1;
+    box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
   }
-
   .glass-panel-interactive:active {
-    transform: translateY(0);
+    border-color: #94A3B8;
   }
 
-  .glow-indigo {
-    box-shadow: 0 0 40px rgba(99, 102, 241, 0.15);
-  }
+  /* 兼容旧 glow 类(改为细微 shadow,不再发光) */
+  .glow-indigo,
   .glow-purple {
-    box-shadow: 0 0 40px rgba(168, 85, 247, 0.15);
+    box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04), 0 1px 3px 0 rgba(15, 23, 42, 0.06);
   }
 
-  /* 统一的输入框样式 */
+  /* 统一的输入框样式 — 浅色 */
   .input-field {
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
-    color: white;
-    transition: all 0.2s ease;
+    background: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    border-radius: 6px;
+    color: #0F172A;
+    transition: all 0.15s ease;
   }
   .input-field::placeholder {
-    color: rgba(148, 163, 184, 0.5);
+    color: #94A3B8;
   }
   .input-field:hover {
-    border-color: rgba(255, 255, 255, 0.12);
+    border-color: #94A3B8;
   }
   .input-field:focus {
     outline: none;
-    border-color: #6366f1;
-    background: rgba(255, 255, 255, 0.05);
-    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+    border-color: #4F46E5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  }
+  .input-field:disabled {
+    background: #F8FAFC;
+    color: #94A3B8;
+    cursor: not-allowed;
   }
 
-  /* select 下拉箭头 */
+  /* select 下拉箭头(浅色) */
   select.input-field {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 10px center;
     padding-right: 30px;
@@ -159,20 +150,20 @@
     -webkit-appearance: none;
   }
 
-  /* 文字渐变 */
+  /* 文字渐变 — 保留但弱化 */
   .text-gradient {
-    background: linear-gradient(135deg, #818cf8 0%, #c084fc 100%);
+    background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%);
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
     color: transparent;
   }
 
-  /* 网格背景 */
+  /* 网格背景(浅色) */
   .bg-grid {
     background-image:
-      linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      linear-gradient(rgba(15, 23, 42, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(15, 23, 42, 0.03) 1px, transparent 1px);
     background-size: 32px 32px;
   }
 }
@@ -181,14 +172,14 @@
    工具类
    ============================================================ */
 @layer utilities {
-  /* 骨架屏闪光 */
+  /* 骨架屏闪光(浅色) */
   .skeleton {
     background: linear-gradient(90deg,
-      rgba(255, 255, 255, 0.04) 25%,
-      rgba(255, 255, 255, 0.08) 50%,
-      rgba(255, 255, 255, 0.04) 75%);
-    background-size: 1000px 100%;
-    animation: shimmer 2s linear infinite;
+      #F1F5F9 25%,
+      #E2E8F0 50%,
+      #F1F5F9 75%);
+    background-size: 800px 100%;
+    animation: shimmer 1.5s linear infinite;
   }
 
   /* 多行截断 */
@@ -211,7 +202,6 @@
     overflow: hidden;
   }
 
-  /* 滚动条隐藏(用于横向滚动区域) */
   .scrollbar-hide {
     -ms-overflow-style: none;
     scrollbar-width: none;
@@ -220,16 +210,18 @@
     display: none;
   }
 
-  /* 拖拽时禁止文本选中 */
   .drag-none {
     user-select: none;
     -webkit-user-select: none;
   }
 }
 
-/* Recharts 暗色主题微调 */
+/* Recharts 浅色主题 */
 .recharts-cartesian-axis-tick-value {
-  fill: #64748b;
+  fill: #64748B;
+}
+.recharts-cartesian-grid line {
+  stroke: #E2E8F0;
 }
 .recharts-tooltip-wrapper {
   outline: none !important;
@@ -238,9 +230,9 @@
   outline: none;
 }
 
-/* React Hot Toast 自定义动画 */
+/* React Hot Toast 浅色样式 */
 .toast-enter {
-  animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: toastIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 @keyframes toastIn {
   0% { transform: translateX(20px); opacity: 0; }

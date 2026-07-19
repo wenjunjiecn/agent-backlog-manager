@@ -56,18 +56,18 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 animate-fade-in" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-2xl max-h-[90vh] flex flex-col glass-panel rounded-2xl shadow-2xl animate-scale-in">
+        <Dialog.Overlay className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 animate-fade-in" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-2xl max-h-[90vh] flex flex-col bg-white rounded-xl shadow-modal animate-scale-in border border-slate-200">
           {/* Header */}
-          <div className="flex items-center justify-between p-5 border-b border-slate-800/60">
-            <Dialog.Title className="flex items-center gap-2.5 text-lg font-bold text-white tracking-wide">
-              <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400">
+          <div className="flex items-center justify-between p-5 border-b border-slate-200">
+            <Dialog.Title className="flex items-center gap-2.5 text-base font-semibold text-slate-900 tracking-tight">
+              <div className="p-1.5 rounded-md bg-primary/10 text-primary">
                 <FileText size={16} />
               </div>
               提议新的 Backlog 需求
             </Dialog.Title>
             <Dialog.Close asChild>
-              <button className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-white/5 transition">
+              <button className="p-1.5 text-slate-400 hover:text-slate-900 rounded-md hover:bg-slate-100 transition" aria-label="关闭">
                 <X size={18} />
               </button>
             </Dialog.Close>
@@ -76,7 +76,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
           <form id="create-story-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
             {/* 标题 */}
             <div className="space-y-1.5">
-              <label className="text-2xs text-slate-400 font-bold uppercase tracking-wider">标题</label>
+              <label className="text-xs text-slate-500 font-medium uppercase tracking-wider">标题</label>
               <input
                 type="text"
                 placeholder="例如:优化 Redis 连接池设置"
@@ -91,21 +91,21 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
             {/* 描述 */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-2xs text-slate-400 font-bold uppercase tracking-wider">详细描述(支持 Markdown)</label>
-                <div className="flex bg-slate-900/60 border border-slate-800 rounded-md p-0.5">
+                <label className="text-xs text-slate-500 font-medium uppercase tracking-wider">详细描述(支持 Markdown)</label>
+                <div className="flex bg-slate-100 border border-slate-200 rounded-md p-0.5">
                   <button
                     type="button"
                     onClick={() => setDescMode('edit')}
-                    className={`flex items-center gap-1 px-2 py-1 rounded text-2xs font-bold uppercase transition ${descMode === 'edit' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+                    className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-medium uppercase transition ${descMode === 'edit' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                   >
-                    <Edit3 size={10} /> 编辑
+                    <Edit3 size={11} /> 编辑
                   </button>
                   <button
                     type="button"
                     onClick={() => setDescMode('preview')}
-                    className={`flex items-center gap-1 px-2 py-1 rounded text-2xs font-bold uppercase transition ${descMode === 'preview' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+                    className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-medium uppercase transition ${descMode === 'preview' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                   >
-                    <Eye size={10} /> 预览
+                    <Eye size={11} /> 预览
                   </button>
                 </div>
               </div>
@@ -120,7 +120,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
                 />
               ) : (
                 <div className="w-full p-2.5 input-field text-sm min-h-[110px] overflow-y-auto">
-                  {description ? <MarkdownRenderer>{description}</MarkdownRenderer> : <span className="text-slate-500 text-xs italic">暂无内容</span>}
+                  {description ? <MarkdownRenderer>{description}</MarkdownRenderer> : <span className="text-slate-400 text-xs italic">暂无内容</span>}
                 </div>
               )}
             </div>
@@ -128,7 +128,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
             {/* 类型 / 优先级 */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="text-2xs text-slate-400 font-bold uppercase tracking-wider">需求类型</label>
+                <label className="text-xs text-slate-500 font-medium uppercase tracking-wider">需求类型</label>
                 <div className="grid grid-cols-5 gap-1.5">
                   {Object.values(TYPE_META).map((meta) => {
                     const Icon = meta.icon;
@@ -138,15 +138,15 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
                         key={meta.key}
                         type="button"
                         onClick={() => setType(meta.key)}
-                        className={`flex flex-col items-center gap-1 py-2 px-1 rounded-lg border transition-all duration-200 ${
+                        className={`flex flex-col items-center gap-1 py-2 px-1 rounded-md border transition-all duration-150 ${
                           isActive
                             ? `${meta.bgClass} ${meta.textClass} border-current`
-                            : 'border-slate-800 text-slate-500 hover:text-slate-300 hover:border-slate-700'
+                            : 'border-slate-200 text-slate-500 hover:text-slate-700 hover:border-slate-300'
                         }`}
                         title={meta.labelEn}
                       >
                         <Icon size={14} />
-                        <span className="text-2xs font-bold">{meta.label}</span>
+                        <span className="text-xs font-medium">{meta.label}</span>
                       </button>
                     );
                   })}
@@ -154,7 +154,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-2xs text-slate-400 font-bold uppercase tracking-wider">优先级</label>
+                <label className="text-xs text-slate-500 font-medium uppercase tracking-wider">优先级</label>
                 <div className="grid grid-cols-4 gap-1.5">
                   {Object.values(PRIORITY_META).map((meta) => {
                     const Icon = meta.icon;
@@ -164,15 +164,15 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
                         key={meta.key}
                         type="button"
                         onClick={() => setPriority(meta.key)}
-                        className={`flex flex-col items-center gap-1 py-2 px-1 rounded-lg border transition-all duration-200 ${
+                        className={`flex flex-col items-center gap-1 py-2 px-1 rounded-md border transition-all duration-150 ${
                           isActive
                             ? `${meta.bgClass} ${meta.textClass} border-current`
-                            : 'border-slate-800 text-slate-500 hover:text-slate-300 hover:border-slate-700'
+                            : 'border-slate-200 text-slate-500 hover:text-slate-700 hover:border-slate-300'
                         }`}
                         title={meta.label}
                       >
                         <Icon size={14} />
-                        <span className="text-2xs font-bold">{meta.key}</span>
+                        <span className="text-xs font-medium">{meta.key}</span>
                       </button>
                     );
                   })}
@@ -183,7 +183,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
             {/* 指派人 / 故事点 */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="text-2xs text-slate-400 font-bold uppercase tracking-wider">指派人(选填)</label>
+                <label className="text-xs text-slate-500 font-medium uppercase tracking-wider">指派人(选填)</label>
                 <input
                   type="text"
                   placeholder="例如:coder-agent-1"
@@ -193,7 +193,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-2xs text-slate-400 font-bold uppercase tracking-wider">故事点(选填)</label>
+                <label className="text-xs text-slate-500 font-medium uppercase tracking-wider">故事点(选填)</label>
                 <select
                   value={estimate}
                   onChange={(e) => setEstimate(e.target.value ? parseInt(e.target.value) : '')}
@@ -213,11 +213,11 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
             {/* 验收标准 */}
             <div className="space-y-2.5">
               <div className="flex justify-between items-center">
-                <label className="text-2xs text-slate-400 font-bold uppercase tracking-wider">验收标准 (Acceptance Criteria)</label>
+                <label className="text-xs text-slate-500 font-medium uppercase tracking-wider">验收标准 (Acceptance Criteria)</label>
                 <button
                   type="button"
                   onClick={handleAddCriterion}
-                  className="flex items-center gap-1 text-2xs uppercase font-bold text-indigo-400 hover:text-indigo-300 transition"
+                  className="flex items-center gap-1 text-xs uppercase font-medium text-primary hover:text-primary-hover transition"
                 >
                   <Plus size={12} /> 添加条目
                 </button>
@@ -225,7 +225,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
               <div className="space-y-2">
                 {criteria.map((criterion, idx) => (
                   <div key={idx} className="flex gap-2 items-center group">
-                    <span className="text-2xs text-slate-500 font-mono w-6 text-center shrink-0">{String(idx + 1).padStart(2, '0')}</span>
+                    <span className="text-xs text-slate-400 font-mono w-6 text-center shrink-0">{String(idx + 1).padStart(2, '0')}</span>
                     <input
                       type="text"
                       placeholder={`验证条件 #${idx + 1}`}
@@ -237,7 +237,8 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
                       type="button"
                       onClick={() => handleRemoveCriterion(idx)}
                       disabled={criteria.length === 1}
-                      className="p-2 text-slate-500 hover:text-rose-400 disabled:opacity-40 disabled:cursor-not-allowed transition rounded-lg hover:bg-rose-500/5"
+                      className="p-2 text-slate-400 hover:text-red-600 disabled:opacity-40 disabled:cursor-not-allowed transition rounded-md hover:bg-red-50"
+                      aria-label="删除条目"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -248,7 +249,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
           </form>
 
           {/* Footer */}
-          <div className="flex justify-end gap-2.5 p-5 border-t border-slate-800/60 bg-slate-900/20">
+          <div className="flex justify-end gap-2.5 p-5 border-t border-slate-200 bg-slate-50">
             <Button variant="ghost" type="button" onClick={onClose}>取消</Button>
             <Button
               type="submit"

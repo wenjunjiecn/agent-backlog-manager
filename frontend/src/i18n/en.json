@@ -14,7 +14,35 @@
     "switchLanguage": "Switch Language",
     "loadingFromServer": "Loading from Backlog service...",
     "connectionError": "Failed to connect to backend API. Ensure the server (Port 3001) is running.",
-    "keyboardShortcut": "Propose Story (Cmd/Ctrl + K)"
+    "keyboardShortcut": "Propose Story (Cmd/Ctrl + K)",
+    "nav": {
+      "groupWorkspace": "Workspace",
+      "groupBacklog": "Backlog",
+      "groupGovernance": "Governance",
+      "groupSettings": "Settings",
+      "dashboard": "Dashboard",
+      "board": "Backlog Board",
+      "approvals": "Approvals",
+      "execution": "Execution Logs",
+      "reports": "Reports",
+      "integrations": "Integrations",
+      "settings": "Settings",
+      "comingSoon": "Coming Soon"
+    },
+    "breadcrumb": {
+      "home": "Home",
+      "dashboard": "Dashboard",
+      "board": "Backlog Board",
+      "storyDetail": "Story Detail"
+    },
+    "userMenu": {
+      "role": "Current Role",
+      "language": "Language",
+      "simulateMode": "Simulate Mode",
+      "human": "Human Developer",
+      "agent": "AI Agent",
+      "signOut": "Sign Out"
+    }
   },
   "dashboard": {
     "totalStories": "Total Backlog",

@@ -3,7 +3,7 @@ import { STATUS_META, PRIORITY_META, TYPE_META, type StatusMeta, type PriorityMe
 import type { StoryStatus, StoryPriority, StoryType, Tag as TagType } from '../../api/client';
 
 // ============================================================
-// 通用 Badge 基础组件
+// 通用 Badge 基础组件 — 浅色企业风
 // ============================================================
 type BadgeSize = 'xs' | 'sm';
 
@@ -16,11 +16,11 @@ interface BadgeProps {
 
 export const Badge: React.FC<BadgeProps> = ({ children, size = 'sm', className = '', style }) => {
   const sizeClass = size === 'xs'
-    ? 'text-2xs px-1.5 py-0.5'
-    : 'text-[10px] px-2 py-0.5';
+    ? 'text-xs px-1.5 py-0.5'
+    : 'text-xs px-2 py-0.5';
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full font-bold uppercase tracking-wider border ${sizeClass} ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full font-medium border ${sizeClass} ${className}`}
       style={style}
     >
       {children}
@@ -52,7 +52,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   return (
     <Badge size={size} className={`${meta.borderClass} ${meta.textClass} ${meta.bgClass} ${className}`}>
       {withIcon ? (
-        <Icon size={size === 'xs' ? 9 : 11} className="shrink-0" />
+        <Icon size={size === 'xs' ? 10 : 12} className="shrink-0" />
       ) : withDot ? (
         <span className={`inline-block w-1.5 h-1.5 rounded-full ${meta.dotClass} shrink-0`} />
       ) : null}
@@ -85,7 +85,7 @@ export const PriorityBadge: React.FC<PriorityBadgeProps> = ({
   if (solid) {
     return (
       <Badge size={size} className={`border-transparent text-white ${className}`} style={{ backgroundColor: meta.color }}>
-        {withIcon && <Icon size={size === 'xs' ? 9 : 11} className="shrink-0" />}
+        {withIcon && <Icon size={size === 'xs' ? 10 : 12} className="shrink-0" />}
         <span>{meta.key}</span>
       </Badge>
     );
@@ -93,7 +93,7 @@ export const PriorityBadge: React.FC<PriorityBadgeProps> = ({
 
   return (
     <Badge size={size} className={`${meta.bgClass} ${meta.textClass} border-transparent`} style={{ borderColor: `${meta.color}30` }}>
-      {withIcon && <Icon size={size === 'xs' ? 9 : 11} className="shrink-0" />}
+      {withIcon && <Icon size={size === 'xs' ? 10 : 12} className="shrink-0" />}
       <span>{meta.key}</span>
     </Badge>
   );
@@ -119,8 +119,8 @@ export const TypeBadge: React.FC<TypeBadgeProps> = ({
   const Icon = meta.icon;
 
   return (
-    <span className={`inline-flex items-center gap-1 rounded-md font-medium ${meta.bgClass} ${meta.textClass} ${size === 'xs' ? 'text-2xs px-1.5 py-0.5' : 'text-[10px] px-2 py-0.5'} ${className}`}>
-      {withIcon && <Icon size={size === 'xs' ? 9 : 11} className="shrink-0" />}
+    <span className={`inline-flex items-center gap-1 rounded-md font-medium ${meta.bgClass} ${meta.textClass} ${size === 'xs' ? 'text-xs px-1.5 py-0.5' : 'text-xs px-2 py-0.5'} ${className}`}>
+      {withIcon && <Icon size={size === 'xs' ? 10 : 12} className="shrink-0" />}
       <span>{meta.label}</span>
     </span>
   );
@@ -137,8 +137,8 @@ interface TagPillProps {
 export const TagPill: React.FC<TagPillProps> = ({ tag, size = 'sm' }) => {
   return (
     <span
-      className={`inline-flex items-center rounded font-medium ${size === 'xs' ? 'text-2xs px-1.5 py-0.5' : 'text-[10px] px-2 py-0.5'}`}
-      style={{ backgroundColor: `${tag.color}1a`, color: tag.color, border: `1px solid ${tag.color}33` }}
+      className={`inline-flex items-center rounded font-medium ${size === 'xs' ? 'text-xs px-1.5 py-0.5' : 'text-xs px-2 py-0.5'}`}
+      style={{ backgroundColor: `${tag.color}14`, color: tag.color, border: `1px solid ${tag.color}33` }}
     >
       {tag.name}
     </span>
@@ -157,7 +157,7 @@ interface StoryIdTagProps {
 export const StoryIdTag: React.FC<StoryIdTagProps> = ({ id, size = 'sm', className = '' }) => {
   const text = `STORY-${String(id).padStart(3, '0')}`;
   return (
-    <span className={`font-mono font-bold text-indigo-400 ${size === 'xs' ? 'text-2xs' : 'text-[10px]'} ${className}`}>
+    <span className={`font-mono font-semibold text-primary ${size === 'xs' ? 'text-xs' : 'text-xs'} ${className}`}>
       {text}
     </span>
   );

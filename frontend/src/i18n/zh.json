@@ -14,7 +14,35 @@
     "switchLanguage": "切换语言",
     "loadingFromServer": "正在从 Backlog 服务端载入...",
     "connectionError": "连接后端 API 服务失败,请确保服务器(Port 3001)已正常运行。",
-    "keyboardShortcut": "提议需求 (Cmd/Ctrl + K)"
+    "keyboardShortcut": "提议需求 (Cmd/Ctrl + K)",
+    "nav": {
+      "groupWorkspace": "工作台",
+      "groupBacklog": "需求管理",
+      "groupGovernance": "治理中心",
+      "groupSettings": "设置",
+      "dashboard": "治理大盘",
+      "board": "需求看板",
+      "approvals": "审批中心",
+      "execution": "执行日志",
+      "reports": "报表",
+      "integrations": "集成",
+      "settings": "设置",
+      "comingSoon": "即将上线"
+    },
+    "breadcrumb": {
+      "home": "首页",
+      "dashboard": "治理大盘",
+      "board": "需求看板",
+      "storyDetail": "需求详情"
+    },
+    "userMenu": {
+      "role": "当前角色",
+      "language": "语言",
+      "simulateMode": "模拟模式",
+      "human": "人类开发者",
+      "agent": "AI 代理",
+      "signOut": "退出登录"
+    }
   },
   "dashboard": {
     "totalStories": "Backlog 需求总数",

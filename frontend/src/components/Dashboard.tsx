@@ -1,7 +1,7 @@
 import React from 'react';
 import { Story, StoryType } from '../api/client';
 import { TYPE_META, formatRelativeTime } from '../lib/constants';
-import { StatusBadge, TypeBadge, PriorityBadge, StoryIdTag, Card, EmptyState } from './ui';
+import { StatusBadge, TypeBadge, PriorityBadge, StoryIdTag, Card, EmptyState, Button } from './ui';
 import {
   ClipboardList,
   AlertCircle,
@@ -13,6 +13,7 @@ import {
   ArrowUpRight,
   Activity,
   Inbox,
+  Plus,
 } from 'lucide-react';
 import {
   XAxis, YAxis, Tooltip, ResponsiveContainer,
@@ -24,21 +25,22 @@ interface DashboardProps {
   onSelectStory: (id: number) => void;
 }
 
+// 类型色(与 constants.tsx TYPE_META.color 对齐)
 const TYPE_COLORS: Record<string, string> = {
-  feature: '#6366f1', bug: '#ef4444', optimization: '#10b981', refactor: '#06b6d4', security: '#a855f7',
+  feature: '#7C3AED', bug: '#E11D48', optimization: '#0D9488', refactor: '#475569', security: '#9333EA',
 };
 
-// 自定义 Tooltip 组件
+// 自定义 Tooltip 组件 — 浅色
 const ChartTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload || payload.length === 0) return null;
   return (
-    <div className="glass-panel px-3 py-2 rounded-lg shadow-xl border border-white/10 text-xs">
-      {label && <div className="text-slate-400 mb-1.5 font-semibold">{label}</div>}
+    <div className="bg-white px-3 py-2 rounded-md shadow-dropdown border border-slate-200 text-xs">
+      {label && <div className="text-slate-500 mb-1.5 font-medium">{label}</div>}
       {payload.map((entry: any, i: number) => (
         <div key={i} className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.color || entry.fill }} />
-          <span className="text-slate-300">{entry.name}:</span>
-          <span className="text-white font-bold">{entry.value}</span>
+          <span className="text-slate-600">{entry.name}:</span>
+          <span className="text-slate-900 font-semibold">{entry.value}</span>
         </div>
       ))}
     </div>
@@ -52,26 +54,24 @@ interface StatCardProps {
   icon: React.ReactNode;
   accent: 'indigo' | 'amber' | 'cyan' | 'emerald';
   trend?: { value: number; label: string };
-  glow?: boolean;
   pulse?: boolean;
 }
 
-const StatCard: React.FC<StatCardProps> = ({ label, value, icon, accent, trend, glow, pulse }) => {
+const StatCard: React.FC<StatCardProps> = ({ label, value, icon, accent, trend, pulse }) => {
   const accentMap = {
-    indigo: { text: 'text-indigo-400', bg: 'bg-indigo-500/10', glow: 'glow-indigo', grad: 'from-indigo-500/10' },
-    amber: { text: 'text-amber-400', bg: 'bg-amber-500/10', glow: '', grad: 'from-amber-500/10' },
-    cyan: { text: 'text-cyan-400', bg: 'bg-cyan-500/10', glow: '', grad: 'from-cyan-500/10' },
-    emerald: { text: 'text-emerald-400', bg: 'bg-emerald-500/10', glow: '', grad: 'from-emerald-500/10' },
+    indigo: { text: 'text-indigo-600', bg: 'bg-indigo-50' },
+    amber: { text: 'text-amber-600', bg: 'bg-amber-50' },
+    cyan: { text: 'text-cyan-600', bg: 'bg-cyan-50' },
+    emerald: { text: 'text-emerald-600', bg: 'bg-emerald-50' },
   }[accent];
 
   return (
-    <Card className={`relative p-5 overflow-hidden ${glow ? accentMap.glow : ''} group hover:border-white/10 transition-all duration-300`}>
-      <div className={`absolute -top-8 -right-8 w-32 h-32 rounded-full bg-gradient-to-br ${accentMap.grad} to-transparent blur-2xl opacity-60 group-hover:opacity-100 transition-opacity`} />
-      <div className="relative flex items-start justify-between">
-        <div className="space-y-2.5">
-          <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">{label}</span>
+    <Card className="p-5 transition-all duration-200 hover:shadow-card-hover">
+      <div className="flex items-start justify-between">
+        <div className="space-y-2">
+          <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">{label}</span>
           <div className="flex items-baseline gap-2">
-            <div className={`text-3xl font-extrabold ${accentMap.text} tabular-nums`}>{value}</div>
+            <div className={`text-3xl font-bold ${accentMap.text} tabular-nums`}>{value}</div>
             {pulse && value > 0 && (
               <span className="flex h-2 w-2 relative">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
@@ -80,16 +80,16 @@ const StatCard: React.FC<StatCardProps> = ({ label, value, icon, accent, trend, 
             )}
           </div>
           {trend && (
-            <div className="flex items-center gap-1 text-2xs">
-              <span className={`flex items-center gap-0.5 font-bold ${trend.value >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                <ArrowUpRight size={10} className={trend.value < 0 ? 'rotate-90' : ''} />
+            <div className="flex items-center gap-1 text-xs">
+              <span className={`flex items-center gap-0.5 font-semibold ${trend.value >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                <ArrowUpRight size={11} className={trend.value < 0 ? 'rotate-90' : ''} />
                 {Math.abs(trend.value)}
               </span>
-              <span className="text-slate-500">{trend.label}</span>
+              <span className="text-slate-400">{trend.label}</span>
             </div>
           )}
         </div>
-        <div className={`p-3 rounded-xl ${accentMap.bg} ${accentMap.text} group-hover:scale-110 transition-transform`}>
+        <div className={`p-2.5 rounded-lg ${accentMap.bg} ${accentMap.text}`}>
           {icon}
         </div>
       </div>
@@ -143,12 +143,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, onSelectStory }) 
     [stats]);
 
   const statusData = React.useMemo(() => [
-    { name: '待审核', count: stats.pending, fill: '#f59e0b' },
-    { name: '已批准', count: stats.approved, fill: '#6366f1' },
-    { name: '开发中', count: stats.inProgress, fill: '#06b6d4' },
-    { name: '已完成', count: stats.done, fill: '#10b981' },
-    { name: '已拒绝', count: stats.rejected, fill: '#ef4444' },
-    { name: '已阻塞', count: stats.blocked, fill: '#f97316' },
+    { name: '待审核', count: stats.pending, fill: '#D97706' },
+    { name: '已批准', count: stats.approved, fill: '#2563EB' },
+    { name: '开发中', count: stats.inProgress, fill: '#0891B2' },
+    { name: '已完成', count: stats.done, fill: '#059669' },
+    { name: '已拒绝', count: stats.rejected, fill: '#DC2626' },
+    { name: '已阻塞', count: stats.blocked, fill: '#EA580C' },
   ], [stats]);
 
   const approvalRate = stats.total > 0
@@ -162,6 +162,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, onSelectStory }) 
           icon={<Inbox size={28} />}
           title="Backlog 暂无需求"
           description="点击右上角「提议需求」按钮,创建第一个 Backlog 需求,开启 Human-in-the-loop 治理流程。"
+          action={
+            <Button size="sm" icon={<Plus size={14} />} onClick={() => {}}>
+              提议需求
+            </Button>
+          }
         />
       </Card>
     );
@@ -174,28 +179,27 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, onSelectStory }) 
         <StatCard
           label="Backlog 需求总数"
           value={stats.total}
-          icon={<ClipboardList size={22} />}
+          icon={<ClipboardList size={20} />}
           accent="indigo"
-          glow
           trend={todayTrend}
         />
         <StatCard
           label="待审核需求"
           value={stats.pending}
-          icon={<AlertCircle size={22} />}
+          icon={<AlertCircle size={20} />}
           accent="amber"
           pulse={stats.pending > 0}
         />
         <StatCard
           label="已批准 / 激活中"
           value={stats.approved + stats.inProgress}
-          icon={<PlayCircle size={22} />}
+          icon={<PlayCircle size={20} />}
           accent="cyan"
         />
         <StatCard
           label="已完成需求"
           value={stats.done}
-          icon={<CheckCircle2 size={22} />}
+          icon={<CheckCircle2 size={20} />}
           accent="emerald"
         />
       </div>
@@ -206,16 +210,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, onSelectStory }) 
         <Card className="p-6 lg:col-span-2 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400">
-                <TrendingUp size={16} />
+              <div className="p-1.5 rounded-md bg-indigo-50 text-indigo-600">
+                <TrendingUp size={15} />
               </div>
-              <h2 className="text-base font-bold text-white tracking-wide">近 7 天需求趋势</h2>
+              <h2 className="text-sm font-semibold text-slate-900 tracking-tight">近 7 天需求趋势</h2>
             </div>
-            <div className="flex items-center gap-3 text-2xs">
-              <span className="flex items-center gap-1.5 text-slate-400">
+            <div className="flex items-center gap-3 text-xs">
+              <span className="flex items-center gap-1.5 text-slate-500">
                 <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500" />新增
               </span>
-              <span className="flex items-center gap-1.5 text-slate-400">
+              <span className="flex items-center gap-1.5 text-slate-500">
                 <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />完成
               </span>
             </div>
@@ -224,19 +228,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, onSelectStory }) 
             <AreaChart data={trendData} margin={{ top: 5, right: 5, bottom: 0, left: -20 }}>
               <defs>
                 <linearGradient id="createdGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#6366f1" stopOpacity={0.4} />
-                  <stop offset="100%" stopColor="#6366f1" stopOpacity={0} />
+                  <stop offset="0%" stopColor="#4F46E5" stopOpacity={0.2} />
+                  <stop offset="100%" stopColor="#4F46E5" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="doneGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#10b981" stopOpacity={0.4} />
-                  <stop offset="100%" stopColor="#10b981" stopOpacity={0} />
+                  <stop offset="0%" stopColor="#059669" stopOpacity={0.2} />
+                  <stop offset="100%" stopColor="#059669" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <XAxis dataKey="date" stroke="#475569" fontSize={11} tickLine={false} axisLine={false} />
-              <YAxis stroke="#475569" fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} />
-              <Tooltip content={<ChartTooltip />} cursor={{ stroke: 'rgba(99,102,241,0.2)', strokeWidth: 1 }} />
-              <Area type="monotone" dataKey="created" stroke="#6366f1" strokeWidth={2} fill="url(#createdGrad)" name="新增" dot={{ r: 3, fill: '#6366f1', strokeWidth: 0 }} activeDot={{ r: 5, fill: '#6366f1', stroke: '#0a0b10', strokeWidth: 2 }} />
-              <Area type="monotone" dataKey="done" stroke="#10b981" strokeWidth={2} fill="url(#doneGrad)" name="完成" dot={{ r: 3, fill: '#10b981', strokeWidth: 0 }} activeDot={{ r: 5, fill: '#10b981', stroke: '#0a0b10', strokeWidth: 2 }} />
+              <XAxis dataKey="date" stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} />
+              <YAxis stroke="#94A3B8" fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} />
+              <Tooltip content={<ChartTooltip />} cursor={{ stroke: 'rgba(79,70,229,0.15)', strokeWidth: 1 }} />
+              <Area type="monotone" dataKey="created" stroke="#4F46E5" strokeWidth={2} fill="url(#createdGrad)" name="新增" dot={{ r: 3, fill: '#4F46E5', strokeWidth: 0 }} activeDot={{ r: 5, fill: '#4F46E5', stroke: '#FFFFFF', strokeWidth: 2 }} />
+              <Area type="monotone" dataKey="done" stroke="#059669" strokeWidth={2} fill="url(#doneGrad)" name="完成" dot={{ r: 3, fill: '#059669', strokeWidth: 0 }} activeDot={{ r: 5, fill: '#059669', stroke: '#FFFFFF', strokeWidth: 2 }} />
             </AreaChart>
           </ResponsiveContainer>
         </Card>
@@ -244,13 +248,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, onSelectStory }) 
         {/* 类型分布饼图 */}
         <Card className="p-6 space-y-4">
           <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-purple-500/10 text-purple-400">
-              <Target size={16} />
+            <div className="p-1.5 rounded-md bg-violet-50 text-violet-600">
+              <Target size={15} />
             </div>
-            <h2 className="text-base font-bold text-white tracking-wide">需求类型分布</h2>
+            <h2 className="text-sm font-semibold text-slate-900 tracking-tight">需求类型分布</h2>
           </div>
           {pieData.length === 0 ? (
-            <div className="py-8 text-center text-slate-500 text-xs">暂无类型数据</div>
+            <div className="py-8 text-center text-slate-400 text-xs">暂无类型数据</div>
           ) : (
             <>
               <div className="relative">
@@ -263,16 +267,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, onSelectStory }) 
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <span className="text-2xl font-extrabold text-white tabular-nums">{stats.total}</span>
-                  <span className="text-2xs text-slate-500 uppercase tracking-wider">总数</span>
+                  <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.total}</span>
+                  <span className="text-xs text-slate-400 uppercase tracking-wider">总数</span>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-1.5 text-2xs">
+              <div className="grid grid-cols-2 gap-1.5 text-xs">
                 {pieData.map((d) => (
                   <div key={d.name} className="flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
-                    <span className="text-slate-400">{TYPE_META[d.name as StoryType]?.label || d.name}</span>
-                    <span className="text-white font-semibold ml-auto">{d.value}</span>
+                    <span className="text-slate-500">{TYPE_META[d.name as StoryType]?.label || d.name}</span>
+                    <span className="text-slate-900 font-semibold ml-auto">{d.value}</span>
                   </div>
                 ))}
               </div>
@@ -285,32 +289,32 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, onSelectStory }) 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="p-6 space-y-4">
           <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400">
-              <Zap size={16} />
+            <div className="p-1.5 rounded-md bg-cyan-50 text-cyan-600">
+              <Zap size={15} />
             </div>
-            <h2 className="text-base font-bold text-white tracking-wide">状态分布</h2>
+            <h2 className="text-sm font-semibold text-slate-900 tracking-tight">状态分布</h2>
           </div>
           <ResponsiveContainer width="100%" height={200}>
             <BarChart data={statusData} margin={{ top: 5, right: 5, bottom: 0, left: -20 }}>
-              <XAxis dataKey="name" stroke="#475569" fontSize={10} tickLine={false} axisLine={false} />
-              <YAxis stroke="#475569" fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} />
-              <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
-              <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={36}>
+              <XAxis dataKey="name" stroke="#94A3B8" fontSize={10} tickLine={false} axisLine={false} />
+              <YAxis stroke="#94A3B8" fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} />
+              <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(15, 23, 42, 0.03)' }} />
+              <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={36}>
                 {statusData.map((entry, i) => <Cell key={i} fill={entry.fill} />)}
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-          <div className="space-y-2 pt-3 border-t border-slate-800/60">
+          <div className="space-y-2 pt-3 border-t border-slate-200">
             <div className="flex justify-between items-center text-xs">
-              <span className="text-slate-400 flex items-center gap-1.5">
-                <Activity size={12} className="text-indigo-400" />
+              <span className="text-slate-500 flex items-center gap-1.5">
+                <Activity size={12} className="text-primary" />
                 需求审批率
               </span>
-              <span className="text-indigo-400 font-bold tabular-nums">{approvalRate}%</span>
+              <span className="text-primary font-semibold tabular-nums">{approvalRate}%</span>
             </div>
-            <div className="w-full bg-slate-800/60 h-2 rounded-full overflow-hidden">
+            <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
               <div
-                className="bg-gradient-to-r from-indigo-500 to-purple-500 h-full rounded-full transition-all duration-700 ease-out"
+                className="bg-primary h-full rounded-full transition-all duration-700 ease-out"
                 style={{ width: `${approvalRate}%` }}
               />
             </div>
@@ -321,37 +325,37 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, onSelectStory }) 
         <Card className="p-6 lg:col-span-2 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400">
-                <ClipboardList size={16} />
+              <div className="p-1.5 rounded-md bg-indigo-50 text-indigo-600">
+                <ClipboardList size={15} />
               </div>
-              <h2 className="text-base font-bold text-white tracking-wide">最近 Backlog 更新</h2>
+              <h2 className="text-sm font-semibold text-slate-900 tracking-tight">最近 Backlog 更新</h2>
             </div>
-            <span className="text-2xs text-slate-500 font-mono">最新 {recentStories.length} 条</span>
+            <span className="text-xs text-slate-400 font-mono">最新 {recentStories.length} 条</span>
           </div>
-          <div className="divide-y divide-slate-800/60">
+          <div className="divide-y divide-slate-200">
             {recentStories.length === 0 ? (
               <EmptyState title="暂无需求数据" className="py-8" />
             ) : recentStories.map((story) => (
               <div
                 key={story.id}
                 onClick={() => onSelectStory(story.id)}
-                className="py-3 flex items-center justify-between hover:bg-white/[0.03] -mx-2 px-2 rounded-xl transition-all duration-200 cursor-pointer group"
+                className="py-3 flex items-center justify-between hover:bg-slate-50 -mx-2 px-2 rounded-md transition-all duration-150 cursor-pointer group"
               >
                 <div className="space-y-1.5 min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <StoryIdTag id={story.id} />
-                    <span className="text-sm font-semibold text-white truncate group-hover:text-indigo-300 transition-colors">{story.title}</span>
+                    <span className="text-sm font-medium text-slate-900 truncate group-hover:text-primary transition-colors">{story.title}</span>
                   </div>
-                  <div className="flex items-center gap-2 text-2xs text-slate-400">
+                  <div className="flex items-center gap-2 text-xs text-slate-500">
                     <TypeBadge type={story.type} size="xs" withIcon />
                     <PriorityBadge priority={story.priority} size="xs" />
                     {story.assignee && (
                       <span className="flex items-center gap-0.5">
-                        <span className="text-slate-500">指派</span>
-                        <span className="text-slate-300 font-medium">{story.assignee}</span>
+                        <span className="text-slate-400">指派</span>
+                        <span className="text-slate-600 font-medium">{story.assignee}</span>
                       </span>
                     )}
-                    <span className="text-slate-600">·</span>
+                    <span className="text-slate-300">·</span>
                     <span>{formatRelativeTime(story.createdAt)}</span>
                   </div>
                 </div>

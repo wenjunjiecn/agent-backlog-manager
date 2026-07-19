@@ -4,6 +4,8 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import dotenv from 'dotenv';
 import { randomUUID } from 'crypto';
+import path from 'path';
+import fs from 'fs';
 import cron from 'node-cron';
 import { nanoid } from 'nanoid';
 import promClient from 'prom-client';
@@ -267,6 +269,44 @@ cron.schedule('*/5 * * * *', async () => {
 
 // Centralized error handler
 app.use(errorHandler);
+
+// ============================================================
+// Serve built frontend (production mode) — replaces nginx.
+// The Vite build outputs to ../public relative to dist/, so the
+// backend can serve the SPA + assets on the same port as the API.
+// ============================================================
+const publicDir = path.join(__dirname, '..', 'public');
+if (fs.existsSync(path.join(publicDir, 'index.html'))) {
+  app.use(
+    express.static(publicDir, {
+      maxAge: '1y',
+      index: false,
+      setHeaders: (res, filePath) => {
+        // HTML should never be cached aggressively (SPA shell)
+        if (filePath.endsWith('.html')) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        }
+      },
+    })
+  );
+
+  // SPA fallback: any non-API GET request returns index.html
+  app.get('*', (req, res, next) => {
+    if (
+      req.path.startsWith('/api') ||
+      req.path.startsWith('/metrics') ||
+      req.path.startsWith('/health')
+    ) {
+      return next();
+    }
+    res.sendFile(path.join(publicDir, 'index.html'));
+  });
+
+  console.log(`Serving frontend from ${publicDir}`);
+} else {
+  console.log('No built frontend found in ../public — API-only mode.');
+  console.log('Run "npm run build --prefix frontend" to build the dashboard.');
+}
 
 app.listen(port, () => {
   console.log(`===============================================`);

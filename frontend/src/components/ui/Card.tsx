@@ -1,7 +1,7 @@
 import React from 'react';
 
 // ============================================================
-// Card - 通用卡片
+// Card - 通用卡片(浅色企业风)
 // ============================================================
 interface CardProps {
   children: React.ReactNode;
@@ -21,7 +21,7 @@ export const Card: React.FC<CardProps> = ({
   return (
     <div
       onClick={onClick}
-      className={`${base} ${clickable} rounded-2xl ${className}`}
+      className={`${base} ${clickable} rounded-xl ${className}`}
     >
       {children}
     </div>
@@ -43,7 +43,7 @@ export const CardHeader: React.FC<CardHeaderProps> = ({ title, icon, action, cla
     <div className={`flex items-center justify-between ${className}`}>
       <div className="flex items-center gap-2">
         {icon}
-        <h3 className="text-sm font-bold text-white tracking-wide">{title}</h3>
+        <h3 className="text-sm font-semibold text-slate-900 tracking-tight">{title}</h3>
       </div>
       {action}
     </div>
@@ -72,7 +72,7 @@ export const SectionTitle: React.FC<SectionTitleProps> = ({
     <div className={`flex items-center justify-between ${className}`}>
       <div className="flex items-center gap-2">
         {icon}
-        <h2 className={`text-base font-bold text-white tracking-wide flex items-center gap-2 ${uppercase ? 'uppercase text-xs text-slate-400' : ''}`}>
+        <h2 className={`text-base font-semibold text-slate-900 tracking-tight flex items-center gap-2 ${uppercase ? 'uppercase text-xs text-slate-500' : ''}`}>
           {children}
         </h2>
       </div>
@@ -85,7 +85,7 @@ export const SectionTitle: React.FC<SectionTitleProps> = ({
 // Divider - 分割线
 // ============================================================
 export const Divider: React.FC<{ className?: string }> = ({ className = '' }) => {
-  return <div className={`h-px bg-gradient-to-r from-transparent via-slate-700/50 to-transparent ${className}`} />;
+  return <div className={`h-px bg-slate-200 ${className}`} />;
 };
 
 export default Card;

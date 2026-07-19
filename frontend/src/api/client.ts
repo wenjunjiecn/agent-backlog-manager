@@ -89,7 +89,9 @@ export interface Notification {
   createdAt: string;
 }
 
-const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || 'http://localhost:3001/api';
+// Default to relative "/api" so the app works when served from the same
+// origin as the backend (production). In dev, Vite proxies /api -> :3001.
+const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || '/api';
 
 const api = axios.create({ baseURL: API_BASE_URL });
 

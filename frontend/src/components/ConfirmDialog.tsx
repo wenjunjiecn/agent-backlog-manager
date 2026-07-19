@@ -16,21 +16,21 @@ interface ConfirmDialogProps {
 const VARIANT_CONFIG = {
   danger: {
     icon: AlertTriangle,
-    iconBg: 'bg-rose-500/10',
-    iconColor: 'text-rose-400',
-    button: 'bg-rose-600 hover:bg-rose-500 shadow-lg shadow-rose-600/20',
+    iconBg: 'bg-red-50',
+    iconColor: 'text-red-600',
+    button: 'bg-red-600 hover:bg-red-700',
   },
   success: {
     icon: CheckCircle2,
-    iconBg: 'bg-emerald-500/10',
-    iconColor: 'text-emerald-400',
-    button: 'bg-emerald-600 hover:bg-emerald-500 shadow-lg shadow-emerald-600/20',
+    iconBg: 'bg-emerald-50',
+    iconColor: 'text-emerald-600',
+    button: 'bg-emerald-600 hover:bg-emerald-700',
   },
   default: {
     icon: Info,
-    iconBg: 'bg-indigo-500/10',
-    iconColor: 'text-indigo-400',
-    button: 'bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-600/20',
+    iconBg: 'bg-primary/10',
+    iconColor: 'text-primary',
+    button: 'bg-primary hover:bg-primary-hover',
   },
 };
 
@@ -45,17 +45,17 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onCancel()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 animate-fade-in" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-md p-6 rounded-2xl glass-panel shadow-2xl animate-scale-in">
+        <Dialog.Overlay className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 animate-fade-in" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-md p-6 rounded-xl bg-white shadow-modal animate-scale-in border border-slate-200">
           <div className="flex items-start gap-4">
-            <div className={`p-2.5 rounded-xl ${config.iconBg} ${config.iconColor} shrink-0`}>
+            <div className={`p-2.5 rounded-lg ${config.iconBg} ${config.iconColor} shrink-0`}>
               <Icon size={22} />
             </div>
             <div className="flex-1 space-y-2 pt-0.5">
-              <Dialog.Title className="text-base font-bold text-white tracking-wide">
+              <Dialog.Title className="text-base font-semibold text-slate-900 tracking-tight">
                 {title}
               </Dialog.Title>
-              <Dialog.Description className="text-sm text-slate-400 leading-relaxed">
+              <Dialog.Description className="text-sm text-slate-600 leading-relaxed">
                 {description}
               </Dialog.Description>
             </div>
@@ -63,13 +63,13 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           <div className="flex justify-end gap-2 mt-6">
             <button
               onClick={onCancel}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-sm font-semibold transition active:scale-95"
+              className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-md text-sm font-medium transition active:scale-[0.98]"
             >
               {cancelLabel}
             </button>
             <button
               onClick={onConfirm}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold text-white transition active:scale-95 ${config.button}`}
+              className={`px-4 py-2 rounded-md text-sm font-medium text-white transition active:scale-[0.98] ${config.button}`}
             >
               {confirmLabel}
             </button>

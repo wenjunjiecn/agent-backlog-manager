@@ -10,7 +10,7 @@ interface SpinnerProps {
 }
 
 export const Spinner: React.FC<SpinnerProps> = ({ size = 20, className = '' }) => {
-  return <Loader2 size={size} className={`animate-spin text-indigo-400 ${className}`} />;
+  return <Loader2 size={size} className={`animate-spin text-primary ${className}`} />;
 };
 
 // ============================================================
@@ -25,10 +25,10 @@ export const LoadingState: React.FC<LoadingStateProps> = ({ text = '加载中...
   return (
     <div className={`flex flex-col items-center justify-center gap-3 py-16 ${className}`}>
       <div className="relative">
-        <div className="w-10 h-10 rounded-full border-2 border-slate-800" />
-        <div className="absolute inset-0 w-10 h-10 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+        <div className="w-10 h-10 rounded-full border-2 border-slate-200" />
+        <div className="absolute inset-0 w-10 h-10 rounded-full border-2 border-primary border-t-transparent animate-spin" />
       </div>
-      <span className="text-sm text-slate-400">{text}</span>
+      <span className="text-sm text-slate-500">{text}</span>
     </div>
   );
 };
@@ -53,11 +53,11 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
 }) => {
   return (
     <div className={`flex flex-col items-center justify-center gap-3 py-16 px-6 text-center ${className}`}>
-      <div className="w-14 h-14 rounded-2xl bg-slate-800/50 border border-slate-700/50 flex items-center justify-center text-slate-500">
+      <div className="w-14 h-14 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400">
         {icon || <Inbox size={24} />}
       </div>
       <div className="space-y-1">
-        <h4 className="text-sm font-bold text-slate-300">{title}</h4>
+        <h4 className="text-sm font-semibold text-slate-700">{title}</h4>
         {description && <p className="text-xs text-slate-500 max-w-xs">{description}</p>}
       </div>
       {action}
@@ -83,17 +83,17 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
 }) => {
   return (
     <div className={`flex flex-col items-center justify-center gap-3 py-16 px-6 text-center ${className}`}>
-      <div className="w-14 h-14 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
+      <div className="w-14 h-14 rounded-xl bg-red-50 border border-red-200 flex items-center justify-center text-red-600">
         <AlertCircle size={24} />
       </div>
       <div className="space-y-1">
-        <h4 className="text-sm font-bold text-slate-200">{title}</h4>
+        <h4 className="text-sm font-semibold text-slate-800">{title}</h4>
         <p className="text-xs text-slate-500 max-w-xs">{description}</p>
       </div>
       {onRetry && (
         <button
           onClick={onRetry}
-          className="mt-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition"
+          className="mt-2 px-4 py-2 bg-primary hover:bg-primary-hover text-white rounded-md text-xs font-medium transition"
         >
           重试
         </button>
@@ -118,11 +118,11 @@ export const NoResults: React.FC<NoResultsProps> = ({
 }) => {
   return (
     <div className={`flex flex-col items-center justify-center gap-3 py-12 px-6 text-center ${className}`}>
-      <div className="w-12 h-12 rounded-2xl bg-slate-800/50 border border-slate-700/50 flex items-center justify-center text-slate-500">
+      <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400">
         <SearchX size={20} />
       </div>
       <div className="space-y-1">
-        <h4 className="text-sm font-bold text-slate-300">{title}</h4>
+        <h4 className="text-sm font-semibold text-slate-700">{title}</h4>
         <p className="text-xs text-slate-500">{description}</p>
       </div>
     </div>
@@ -142,7 +142,7 @@ export const Skeleton: React.FC<SkeletonProps> = ({ className = '' }) => {
 
 export const SkeletonCard: React.FC = () => {
   return (
-    <div className="glass-panel p-5 rounded-2xl space-y-3">
+    <div className="glass-panel p-5 rounded-xl space-y-3">
       <Skeleton className="h-4 w-1/3" />
       <Skeleton className="h-8 w-2/3" />
       <Skeleton className="h-3 w-1/2" />

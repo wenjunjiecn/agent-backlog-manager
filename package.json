@@ -1,14 +1,44 @@
 {
   "name": "agent-backlog-manager",
   "version": "1.0.0",
-  "description": "Root workspace launcher for Agent Backlog Manager",
-  "scripts": {
-    "install:all": "npm install && npm install --prefix backend && npm install --prefix frontend",
-    "start": "concurrently --kill-others \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\"",
-    "mcp": "npm run mcp --prefix backend",
-    "build:all": "npm run build --prefix backend && npm run build --prefix frontend"
+  "description": "AI-first backlog governance platform with HITL workflow & MCP integration — runs via npx, zero external dependencies.",
+  "bin": {
+    "abm": "bin/abm.js",
+    "agent-backlog-manager": "bin/abm.js"
   },
-  "devDependencies": {
-    "concurrently": "^8.2.2"
-  }
+  "scripts": {
+    "start": "node bin/abm.js",
+    "dev": "node bin/abm.js --dev",
+    "mcp": "node bin/abm.js --mcp",
+    "build": "node bin/abm.js --build"
+  },
+  "files": [
+    "bin/",
+    "backend/src/",
+    "backend/prisma/",
+    "backend/tsconfig.json",
+    "backend/package.json",
+    "backend/.env.example",
+    "frontend/src/",
+    "frontend/index.html",
+    "frontend/tsconfig.json",
+    "frontend/vite.config.ts",
+    "frontend/tailwind.config.js",
+    "frontend/postcss.config.js",
+    "frontend/package.json",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "mcp",
+    "agent",
+    "backlog",
+    "hitl",
+    "human-in-the-loop",
+    "model-context-protocol",
+    "ai-agent"
+  ],
+  "license": "MIT"
 }

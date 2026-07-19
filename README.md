@@ -1,27 +1,105 @@
 # Agent Backlog Manager (ABM)
 
-**Agent Backlog Manager (ABM)** is an AI-first backlog governance platform designed for Human-in-the-loop (HITL) demand management and execution safety in the AI-agent software engineering era. 
+**Agent Backlog Manager (ABM)** is an AI-first backlog governance platform designed for Human-in-the-loop (HITL) demand management and execution safety in the AI-agent software engineering era.
 
 Instead of traditional task management systems meant for humans, ABM provides an interface and protocols (MCP) that allow autonomous developer agents to propose requirements, query approved tasks, and write logs, while ensuring humans retain ultimate approval authority and control the boundary of execution.
 
 ---
 
-## 🏗️ Architecture Design (Clean Architecture / DDD)
+## 🚀 Quick Start
 
-The project structure enforces clean boundaries between core business logic and external web/database frameworks. Both frontend and backend are built using **TypeScript**.
+Zero external dependencies — just Node.js ≥ 18. Uses **SQLite** and an **in-memory cache** fallback (Redis optional).
+
+```bash
+npx agent-backlog-manager
+```
+
+That's it. On first run it will:
+1. Install backend & frontend dependencies
+2. Generate the Prisma client & sync the SQLite schema
+3. Build the backend (TypeScript) and frontend (Vite)
+4. Start a single server that serves **both** the dashboard and the REST/MCP API
+
+| Service        | URL                                              |
+|----------------|--------------------------------------------------|
+| Dashboard      | [http://localhost:3001](http://localhost:3001)   |
+| REST API       | http://localhost:3001/api                        |
+| MCP SSE        | http://localhost:3001/api/mcp/sse                |
+| Metrics        | http://localhost:3001/metrics                    |
+
+The SQLite database file (`abm.db`) is stored in `~/.agent-backlog-manager/` by default — it persists across restarts and is independent of your current working directory.
+
+### CLI Commands
+
+```bash
+npx agent-backlog-manager            # Build (if needed) + start server
+npx agent-backlog-manager --dev      # Start backend + frontend dev servers (hot reload)
+npx agent-backlog-manager --mcp      # Start stdio MCP server (for Cursor/Claude Desktop)
+npx agent-backlog-manager --build    # Build backend + frontend only
+npx agent-backlog-manager --help     # Show help
+```
+
+### Configuration (Environment Variables)
+
+All variables are **optional** with sensible defaults. Set them explicitly for production.
+
+| Variable           | Default                          | Description                                      |
+|--------------------|----------------------------------|--------------------------------------------------|
+| `DATABASE_URL`     | `~/.agent-backlog-manager/abm.db` | SQLite database path. Override for custom location. |
+| `ABM_DATA_DIR`     | `~/.agent-backlog-manager`        | Data directory (used when DATABASE_URL is unset)   |
+| `PORT`             | `3001`                           | Server port                                      |
+| `JWT_SECRET`       | auto-generated per session       | JWT signing secret. Set for persistent tokens.   |
+| `ABM_AUTH_SECRET`  | `abm-dev-auth-secret`            | Shared secret for token issuance                 |
+| `REDIS_URL`        | _(unset → in-memory fallback)_   | Optional Redis for distributed cache             |
+| `ALLOWED_ORIGINS`  | localhost variants               | Comma-separated CORS origins                     |
+| `ABM_AGENT_ID`     | `coder-agent-1`                  | Default agent identity for MCP tool calls        |
+
+**Examples:**
+
+```bash
+# Custom port + persistent secret
+PORT=8080 JWT_SECRET=my-secret npx agent-backlog-manager
+
+# Use a specific database location
+DATABASE_URL=file:/data/abm.db npx agent-backlog-manager
+
+# Or just change the data directory
+ABM_DATA_DIR=~/.abm npx agent-backlog-manager
+
+# Connect to Redis (optional, for multi-instance cache)
+REDIS_URL=redis://localhost:6379 npx agent-backlog-manager
+```
+
+---
+
+## 🏗️ Architecture (Clean Architecture / DDD)
 
 ```
 backend/
 ├── src/
-│   ├── domain/               # Core Entity Models, Enums, and Repository Interfaces
-│   ├── application/          # Use Cases and Service Orchestrators (no database dependencies)
-│   ├── infrastructure/       # Prisma Client context, Redis connection and cache management
-│   ├── interfaces/           # Express Web Routing Controllers, Middlewares, and MCP Server Tool Handlers
-│   ├── index.ts              # Express Server Startup (REST APIs + SSE MCP Server)
-│   └── mcp-server.ts         # Stdio-based standalone MCP Server (for CLI agents)
+│   ├── domain/               # Core Entity Models, Enums, Repository Interfaces
+│   ├── application/          # Use Cases and Service Orchestrators (no DB deps)
+│   ├── infrastructure/       # Prisma Client, Redis (with in-memory fallback)
+│   ├── interfaces/           # Express Controllers, Middlewares, MCP Handlers
+│   ├── index.ts              # Express Server (REST + SSE MCP + static frontend)
+│   └── mcp-server.ts         # Stdio MCP Server (for CLI agents)
 ├── prisma/
-│   └── schema.prisma         # Database Models for PostgreSQL schema
+│   └── schema.prisma         # SQLite schema (zero external DB required)
+├── public/                   # Built frontend (served by Express in production)
+
+frontend/
+├── src/                      # React + Vite + Tailwind dashboard
+└── vite.config.ts            # Dev proxy + build output → backend/public
+
+bin/
+└── abm.js                    # Unified CLI launcher (npx entry point)
 ```
+
+**Zero-dependency distribution:**
+- **SQLite** — no external database
+- **In-memory cache fallback** — Redis optional
+- **Express serves the SPA** — no reverse proxy needed
+- **Single process, single port**
 
 ---
 
@@ -46,84 +124,99 @@ backend/
 
 ### Role-Based Access Boundaries
 * **Agent Role** (`X-Role: agent`):
-  * Allowed: Propose stories (`create_story`), query tasks (`list_stories`), transition status to `IN_PROGRESS` or `DONE`, and register runtime execution logs.
-  * Restricted: Cannot transition status to `APPROVED` or `REJECTED`, and cannot modify core story parameters.
+  * Allowed: Propose stories, query tasks, transition to `IN_PROGRESS`/`DONE`, register execution logs.
+  * Restricted: Cannot `APPROVED`/`REJECTED`, cannot modify core story parameters.
 * **Human Role** (`X-Role: human`):
-  * Allowed: Absolute write authority. Review stories (Approve/Reject), modify story parameters, adjust priorities, and write review comments.
+  * Allowed: Absolute write authority — review, modify, prioritize, comment.
 
 ---
 
 ## 🛠️ MCP Server Integration
 
-The platform provides a Model Context Protocol (MCP) server that exposes tools to your workspace agents so they can interact with the backlog.
+ABM exposes a Model Context Protocol (MCP) server so your workspace agents can interact with the backlog.
 
 ### Provided Tools
 
 | Tool Name | Parameters | Returns | Description |
 |-----------|------------|---------|-------------|
-| `create_story` | `title`, `description`, `type`, `priority`, `acceptance_criteria` | `{id, status, title}` | Creates a new Story in `PENDING_REVIEW` state. |
-| `list_stories` | `status` (optional), `priority` (optional), `type` (optional) | `[Story]` | Queries all stories matching filters. |
-| `get_approved_tasks` | None | `[Story]` | Gets all stories with `APPROVED` status that are ready for implementation. |
-| `update_story_status`| `story_id`, `status` (`IN_PROGRESS`, `DONE`) | `{success: true}` | Updates the status of an approved story during execution. |
-| `add_execution_result`| `story_id`, `status` (`SUCCESS`, `FAILED`), `logs`, `output_data` | `{success: true}` | Registers the result of the Agent's implementation effort. |
+| `create_story` | `title`, `description`, `type`, `priority`, `acceptance_criteria` | `{id, status, title}` | Creates a Story in `PENDING_REVIEW`. |
+| `list_stories` | `status?`, `priority?`, `type?` | `[Story]` | Queries stories matching filters. |
+| `get_approved_tasks` | None | `[Story]` | Gets all `APPROVED` stories. |
+| `update_story_status`| `story_id`, `status` | `{success}` | Updates status during execution. |
+| `add_execution_result`| `story_id`, `status`, `logs`, `output_data` | `{success}` | Registers execution result. |
 
-### How to configure in Cursor or Claude Desktop (Stdio mode)
-Point your agent client to the compiled stdio launcher.
+### Two MCP transport modes
 
-**Example Cursor Configuration (`.cursorrules` or IDE settings)**:
+**1. Stdio mode** (for Cursor / Claude Desktop — recommended):
+
+First build the project, then point your agent client at the compiled launcher:
+
+```bash
+npx agent-backlog-manager --build
+```
+
 ```json
 {
   "mcpServers": {
     "agent-backlog-manager": {
-      "command": "node",
-      "args": ["/absolute/path/to/noble-mendel/backend/dist/mcp-server.js"],
+      "command": "npx",
+      "args": ["agent-backlog-manager", "--mcp"],
       "env": {
-        "DATABASE_URL": "postgresql://postgres:postgrespassword@localhost:5432/abm?schema=public"
+        "DATABASE_URL": "file:/absolute/path/to/abm.db"
       }
     }
   }
 }
 ```
 
+Or point directly at the compiled file:
+
+```json
+{
+  "mcpServers": {
+    "agent-backlog-manager": {
+      "command": "node",
+      "args": ["/path/to/noble-mendel/backend/dist/mcp-server.js"],
+      "env": {
+        "DATABASE_URL": "file:/path/to/abm.db"
+      }
+    }
+  }
+}
+```
+
+**2. SSE mode** (for remote / web agents):
+
+Start the server, then connect to the SSE endpoint:
+
+```
+http://localhost:3001/api/mcp/sse
+```
+
 ---
 
-## 🚀 Quick Start (Docker Compose)
+## 🧑‍💻 Local Development
 
-The easiest way to spin up Postgres, Redis, the REST/MCP backend, and the React frontend:
+Hot-reload development with separate backend/frontend servers:
 
-### 1. Build and Run Container Suite
 ```bash
-docker-compose up --build
+npx agent-backlog-manager --dev
 ```
 
-On startup, the backend automatically runs `npx prisma db push` to synchronize the tables on PostgreSQL.
+- Backend:  http://localhost:3001
+- Frontend: http://localhost:3000 (proxies `/api` → 3001)
 
-* **Frontend Dashboard**: [http://localhost:3000](http://localhost:3000)
-* **REST Backend**: [http://localhost:3001](http://localhost:3001)
-* **MCP SSE Endpoint**: [http://localhost:3001/api/mcp/sse](http://localhost:3001/api/mcp/sse)
+Use the header emulator banner to switch viewpoints between the **Human Developer** and the **AI Coder Agent**.
 
 ---
 
-## 🧑‍💻 Manual Development Execution
+## 📦 Publishing (for maintainers)
 
-If you prefer to run services manually on your local host:
+To publish a new version to npm so users can `npx agent-backlog-manager`:
 
-### Prerequisites
-* PostgreSQL running locally on port `5432` with database `abm` (user `postgres`, password `postgrespassword`)
-* Redis running locally on port `6379`
-
-### 1. Start Backend
 ```bash
-cd backend
-npm install
-npx prisma db push
-npm run dev
+npm version patch      # or minor / major
+npm publish
 ```
 
-### 2. Start Frontend
-```bash
-cd frontend
-npm install
-npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000) in your browser. Use the header emulator banner to switch viewpoints between the **Human Developer** and the **AI Coder Agent** to test workflows.
+The `files` field in `package.json` ensures only the necessary source is published. The CLI builds on first run, so end users always get a working setup without pre-built binaries.
