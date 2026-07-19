@@ -1,0 +1,55 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Story {
+  id                 Int            @id @default(autoincrement())
+  title              String
+  description        String
+  type               String         // feature, bug, optimization, refactor, security
+  priority           String         // P0, P1, P2, P3
+  status             String         @default("PENDING_REVIEW") // CREATED, PENDING_REVIEW, APPROVED, REJECTED, IN_PROGRESS, DONE
+  acceptanceCriteria String         // Serialized JSON array of strings
+  createdBy          String
+  reviewedBy         String?
+  reviewComment      String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  histories          StoryHistory[]
+  executionLogs      ExecutionLog[]
+
+  @@map("stories")
+}
+
+model StoryHistory {
+  id          Int      @id @default(autoincrement())
+  storyId     Int      @map("story_id")
+  story       Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  action      String   // CREATED, STATUS_CHANGED, MODIFIED, COMMENTED
+  fromStatus  String?  @map("from_status")
+  toStatus    String?  @map("to_status")
+  changedBy   String   @map("changed_by")
+  changes     String?  @map("changes") // Serialized JSON object
+  comment     String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("story_histories")
+}
+
+model ExecutionLog {
+  id          Int      @id @default(autoincrement())
+  storyId     Int      @map("story_id")
+  story       Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  agentId     String   @map("agent_id")
+  status      String   // RUNNING, SUCCESS, FAILED
+  logs        String
+  outputData  String?  @map("output_data") // Serialized JSON object
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("execution_logs")
+}
