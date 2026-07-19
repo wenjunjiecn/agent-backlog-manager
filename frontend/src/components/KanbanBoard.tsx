@@ -1,8 +1,9 @@
 import React from 'react';
 import { Story, StoryStatus, storyApi } from '../api/client';
-import { DndContext, DragEndEvent, useDraggable, useDroppable, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { DndContext, DragEndEvent, DragOverlay, DragStartEvent, useDraggable, useDroppable, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { toast } from 'react-hot-toast';
-import { CheckCircle2, Clock, AlertCircle, PlayCircle, XCircle, Ban } from 'lucide-react';
+import { Clock, CheckCircle2, PlayCircle, XCircle, Ban, AlertCircle, GripVertical } from 'lucide-react';
+import { StoryIdTag, PriorityBadge, TagPill } from './ui';
 
 interface KanbanBoardProps {
   stories: Story[];
@@ -11,69 +12,127 @@ interface KanbanBoardProps {
   onRefresh: () => void;
 }
 
-const COLUMNS: { status: StoryStatus; label: string; color: string; icon: React.ReactNode }[] = [
-  { status: 'PENDING_REVIEW', label: '待审核', color: 'amber', icon: <Clock size={14} /> },
-  { status: 'APPROVED', label: '已批准', color: 'indigo', icon: <PlayCircle size={14} /> },
-  { status: 'IN_PROGRESS', label: '开发中', color: 'cyan', icon: <AlertCircle size={14} /> },
-  { status: 'DONE', label: '已完成', color: 'emerald', icon: <CheckCircle2 size={14} /> },
-  { status: 'REJECTED', label: '已拒绝', color: 'rose', icon: <XCircle size={14} /> },
-  { status: 'BLOCKED', label: '已阻塞', color: 'orange', icon: <Ban size={14} /> },
+interface ColumnMeta {
+  status: StoryStatus;
+  label: string;
+  color: string;
+  textClass: string;
+  bgClass: string;
+  dotClass: string;
+  borderClass: string;
+  icon: React.ReactNode;
+  wipLimit?: number;
+}
+
+const COLUMNS: ColumnMeta[] = [
+  {
+    status: 'PENDING_REVIEW', label: '待审核', color: 'amber',
+    textClass: 'text-amber-400', bgClass: 'bg-amber-500/10', dotClass: 'bg-amber-500',
+    borderClass: 'border-amber-500/20', icon: <Clock size={13} />, wipLimit: 10,
+  },
+  {
+    status: 'APPROVED', label: '已批准', color: 'indigo',
+    textClass: 'text-indigo-400', bgClass: 'bg-indigo-500/10', dotClass: 'bg-indigo-500',
+    borderClass: 'border-indigo-500/20', icon: <CheckCircle2 size={13} />, wipLimit: 8,
+  },
+  {
+    status: 'IN_PROGRESS', label: '开发中', color: 'cyan',
+    textClass: 'text-cyan-400', bgClass: 'bg-cyan-500/10', dotClass: 'bg-cyan-500',
+    borderClass: 'border-cyan-500/20', icon: <PlayCircle size={13} />, wipLimit: 5,
+  },
+  {
+    status: 'DONE', label: '已完成', color: 'emerald',
+    textClass: 'text-emerald-400', bgClass: 'bg-emerald-500/10', dotClass: 'bg-emerald-500',
+    borderClass: 'border-emerald-500/20', icon: <CheckCircle2 size={13} />,
+  },
+  {
+    status: 'REJECTED', label: '已拒绝', color: 'rose',
+    textClass: 'text-rose-400', bgClass: 'bg-rose-500/10', dotClass: 'bg-rose-500',
+    borderClass: 'border-rose-500/20', icon: <XCircle size={13} />,
+  },
+  {
+    status: 'BLOCKED', label: '已阻塞', color: 'orange',
+    textClass: 'text-orange-400', bgClass: 'bg-orange-500/10', dotClass: 'bg-orange-500',
+    borderClass: 'border-orange-500/20', icon: <Ban size={13} />,
+  },
 ];
 
-function KanbanCard({ story, onSelect }: { story: Story; onSelect: (id: number) => void }) {
+function KanbanCard({ story, onSelect, isOverlay = false }: { story: Story; onSelect: (id: number) => void; isOverlay?: boolean }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `story-${story.id}` });
-
-  const priorityColor = story.priority === 'P0' ? 'text-rose-400' : story.priority === 'P1' ? 'text-amber-400' : story.priority === 'P2' ? 'text-indigo-400' : 'text-slate-400';
 
   return (
     <div
       ref={setNodeRef}
       {...attributes}
       {...listeners}
-      onClick={() => onSelect(story.id)}
-      className={`glass-panel-interactive p-3 rounded-lg cursor-grab active:cursor-grabbing space-y-2 ${isDragging ? 'opacity-50' : ''}`}
+      onClick={(e) => {
+        // 只有非拖拽点击才触发选择
+        if (!isDragging && e.detail === 1) onSelect(story.id);
+      }}
+      className={`glass-panel-interactive p-3 rounded-xl cursor-grab active:cursor-grabbing space-y-2 ${
+        isDragging ? 'opacity-40' : ''
+      } ${isOverlay ? 'rotate-3 shadow-2xl shadow-indigo-500/20 border-indigo-500/40' : ''}`}
     >
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-mono font-bold text-indigo-400">STORY-{String(story.id).padStart(3, '0')}</span>
-        <span className={`text-[10px] font-bold ${priorityColor}`}>{story.priority}</span>
+        <StoryIdTag id={story.id} size="xs" />
+        <PriorityBadge priority={story.priority} size="xs" />
       </div>
       <h4 className="text-xs font-semibold text-white leading-snug line-clamp-2">{story.title}</h4>
       {story.tags.length > 0 && (
         <div className="flex flex-wrap gap-1">
-          {story.tags.slice(0, 3).map((tag) => (
-            <span key={tag.id} className="px-1.5 py-0.5 rounded text-[9px] font-medium" style={{ backgroundColor: `${tag.color}20`, color: tag.color }}>
-              {tag.name}
-            </span>
-          ))}
+          {story.tags.slice(0, 3).map((tag) => <TagPill key={tag.id} tag={tag} size="xs" />)}
         </div>
       )}
-      {story.assignee && (
-        <div className="flex items-center gap-1 text-[10px] text-slate-500">
-          <span>指派: {story.assignee}</span>
-        </div>
-      )}
+      <div className="flex items-center justify-between pt-1.5 border-t border-slate-800/60 text-2xs text-slate-500">
+        {story.assignee ? (
+          <span className="font-mono truncate max-w-[100px]">{story.assignee}</span>
+        ) : (
+          <span className="text-slate-600 italic">未指派</span>
+        )}
+        <GripVertical size={11} className="text-slate-600" />
+      </div>
     </div>
   );
 }
 
-function KanbanColumn({ col, stories, onSelect, isDropTarget }: {
-  col: typeof COLUMNS[number]; stories: Story[]; onSelect: (id: number) => void; isDropTarget: boolean;
+function KanbanColumn({ col, stories, onSelect, isOver }: {
+  col: ColumnMeta;
+  stories: Story[];
+  onSelect: (id: number) => void;
+  isOver: boolean;
 }) {
   const { setNodeRef } = useDroppable({ id: col.status });
+  const overLimit = col.wipLimit && stories.length > col.wipLimit;
 
   return (
-    <div className="flex flex-col min-w-[240px] w-72 glass-panel rounded-xl">
-      <div className={`flex items-center gap-1.5 px-3 py-2.5 border-b border-slate-800 text-${col.color}-400`}>
-        {col.icon}
-        <span className="text-xs font-bold uppercase tracking-wider">{col.label}</span>
-        <span className="ml-auto text-[10px] font-mono text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded">{stories.length}</span>
+    <div className="flex flex-col min-w-[250px] w-72 glass-panel rounded-2xl overflow-hidden">
+      {/* Column header */}
+      <div className={`flex items-center gap-2 px-3 py-3 border-b border-slate-800/60 ${col.bgClass}`}>
+        <span className={`${col.textClass}`}>{col.icon}</span>
+        <span className={`text-xs font-bold uppercase tracking-wider ${col.textClass}`}>{col.label}</span>
+        <span className={`ml-auto text-2xs font-mono px-1.5 py-0.5 rounded-md ${overLimit ? 'bg-rose-500/20 text-rose-400' : 'bg-slate-800/80 text-slate-400'}`}>
+          {stories.length}{col.wipLimit ? `/${col.wipLimit}` : ''}
+        </span>
       </div>
+
+      {overLimit && (
+        <div className="px-3 py-1.5 bg-rose-500/5 border-b border-rose-500/10 text-2xs text-rose-400 flex items-center gap-1">
+          <AlertCircle size={10} />
+          <span>超过 WIP 限制</span>
+        </div>
+      )}
+
+      {/* Drop zone */}
       <div
         ref={setNodeRef}
-        className={`flex-1 p-2 space-y-2 min-h-[200px] overflow-y-auto scrollbar ${isDropTarget ? 'bg-indigo-500/5' : ''}`}
+        className={`flex-1 p-2 space-y-2 min-h-[200px] max-h-[60vh] overflow-y-auto transition-colors duration-200 ${
+          isOver ? 'bg-indigo-500/5' : ''
+        }`}
       >
         {stories.length === 0 ? (
-          <div className="py-8 text-center text-[10px] text-slate-600 italic">拖拽卡片到此处</div>
+          <div className="py-12 text-center">
+            <div className="text-2xs text-slate-600 italic">拖拽卡片到此处</div>
+          </div>
         ) : (
           stories.map((story) => (
             <KanbanCard key={story.id} story={story} onSelect={onSelect} />
@@ -85,11 +144,21 @@ function KanbanColumn({ col, stories, onSelect, isDropTarget }: {
 }
 
 const KanbanBoardComponent: React.FC<KanbanBoardProps> = ({ stories, currentRole, onSelectStory, onRefresh }) => {
-  const [, setActiveId] = React.useState<string | null>(null);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const [activeId, setActiveId] = React.useState<string | null>(null);
+  const [overId, setOverId] = React.useState<string | null>(null);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+
+  const handleDragStart = (e: DragStartEvent) => {
+    setActiveId(String(e.active.id));
+  };
+
+  const handleDragOver = (e: any) => {
+    setOverId(e.over?.id ? String(e.over.id) : null);
+  };
 
   const handleDragEnd = async (e: DragEndEvent) => {
     setActiveId(null);
+    setOverId(null);
     const { active, over } = e;
     if (!over) return;
 
@@ -98,33 +167,37 @@ const KanbanBoardComponent: React.FC<KanbanBoardProps> = ({ stories, currentRole
     const story = stories.find((s) => s.id === storyId);
     if (!story || story.status === targetStatus) return;
 
-    // Agent permission check
+    // Agent 权限检查
     if (currentRole === 'agent') {
       const allowed = (['APPROVED', 'IN_PROGRESS', 'DONE'] as StoryStatus[]).includes(story.status) &&
                      (['IN_PROGRESS', 'DONE'] as StoryStatus[]).includes(targetStatus);
       if (!allowed) {
-        toast.error('Agent 仅能移动已批准/开发中→开发中/已完成');
+        toast.error('Agent 仅能移动已批准/开发中 → 开发中/已完成');
         return;
       }
     }
 
     try {
       await storyApi.updateStatus(storyId, targetStatus);
-      toast.success(`已移动到「${COLUMNS.find((c) => c.status === targetStatus)?.label}」`);
+      const col = COLUMNS.find((c) => c.status === targetStatus);
+      toast.success(`已移动到「${col?.label}」`);
       onRefresh();
     } catch (err: any) {
       toast.error(err.response?.data?.error || '状态变更失败');
-      onRefresh(); // rollback
+      onRefresh();
     }
   };
 
+  const activeStory = activeId ? stories.find((s) => `story-${s.id}` === activeId) : null;
+
   return (
-    <div className="overflow-x-auto pb-4 scrollbar">
+    <div className="overflow-x-auto pb-4">
       <DndContext
         sensors={sensors}
-        onDragStart={(e) => setActiveId(String(e.active.id))}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
-        onDragCancel={() => setActiveId(null)}
+        onDragCancel={() => { setActiveId(null); setOverId(null); }}
       >
         <div className="flex gap-3 min-w-max">
           {COLUMNS.map((col) => (
@@ -133,10 +206,16 @@ const KanbanBoardComponent: React.FC<KanbanBoardProps> = ({ stories, currentRole
               col={col}
               stories={stories.filter((s) => s.status === col.status)}
               onSelect={onSelectStory}
-              isDropTarget={false}
+              isOver={overId === col.status}
             />
           ))}
         </div>
+
+        <DragOverlay>
+          {activeStory ? (
+            <KanbanCard story={activeStory} onSelect={() => {}} isOverlay />
+          ) : null}
+        </DragOverlay>
       </DndContext>
     </div>
   );
