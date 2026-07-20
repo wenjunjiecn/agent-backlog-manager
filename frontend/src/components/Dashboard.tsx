@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Story, StoryType } from '../api/client';
 import { TYPE_META, formatRelativeTime } from '../lib/constants';
 import { StatusBadge, TypeBadge, PriorityBadge, StoryIdTag, Card, EmptyState, Button } from './ui';
@@ -24,6 +25,7 @@ interface DashboardProps {
   stories: Story[];
   total: number; // P1: 使用后端 total 而非 stories.length,确保多页时统计准确
   onSelectStory: (id: number) => void;
+  onCreateStory?: () => void; // P0: 空状态按钮回调
 }
 
 // 类型色(与 constants.tsx TYPE_META.color 对齐)
@@ -98,7 +100,8 @@ const StatCard: React.FC<StatCardProps> = ({ label, value, icon, accent, trend, 
   );
 };
 
-export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectStory }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectStory, onCreateStory }) => {
+  const { t } = useTranslation();
   const stats = React.useMemo(() => {
     const pending = stories.filter((s) => s.status === 'PENDING_REVIEW').length;
     const approved = stories.filter((s) => s.status === 'APPROVED').length;
@@ -133,7 +136,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectSt
   const todayTrend = React.useMemo(() => {
     const today = trendData[trendData.length - 1]?.created || 0;
     const yesterday = trendData[trendData.length - 2]?.created || 0;
-    return { value: today - yesterday, label: 'vs 昨日' };
+    return { value: today - yesterday, label: t('dashboard.vsYesterday') };
   }, [trendData]);
 
   const pieData = React.useMemo(() =>
@@ -143,13 +146,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectSt
     [stats]);
 
   const statusData = React.useMemo(() => [
-    { name: '待审核', count: stats.pending, fill: '#D97706' },
-    { name: '已批准', count: stats.approved, fill: '#2563EB' },
-    { name: '开发中', count: stats.inProgress, fill: '#0891B2' },
-    { name: '已完成', count: stats.done, fill: '#059669' },
-    { name: '已拒绝', count: stats.rejected, fill: '#DC2626' },
-    { name: '已阻塞', count: stats.blocked, fill: '#EA580C' },
-  ], [stats]);
+    { name: t('status.PENDING_REVIEW'), count: stats.pending, fill: '#D97706' },
+    { name: t('status.APPROVED'), count: stats.approved, fill: '#2563EB' },
+    { name: t('status.IN_PROGRESS'), count: stats.inProgress, fill: '#0891B2' },
+    { name: t('status.DONE'), count: stats.done, fill: '#059669' },
+    { name: t('status.REJECTED'), count: stats.rejected, fill: '#DC2626' },
+    { name: t('status.BLOCKED'), count: stats.blocked, fill: '#EA580C' },
+  ], [stats, t]);
 
   const approvalRate = stats.total > 0
     ? Math.round(((stats.done + stats.approved + stats.inProgress) / stats.total) * 100)
@@ -160,11 +163,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectSt
       <Card className="animate-fade-in-up">
         <EmptyState
           icon={<Inbox size={28} />}
-          title="Backlog 暂无需求"
-          description="点击右上角「提议需求」按钮,创建第一个 Backlog 需求,开启 Human-in-the-loop 治理流程。"
+          title={t('dashboard.emptyTitle')}
+          description={t('dashboard.emptyDesc')}
           action={
-            <Button size="sm" icon={<Plus size={14} />} onClick={() => {}}>
-              提议需求
+            <Button size="sm" icon={<Plus size={14} />} onClick={() => onCreateStory?.()}>
+              {t('app.propose')}
             </Button>
           }
         />
@@ -177,27 +180,27 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectSt
       {/* 概览卡片 */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          label="Backlog 需求总数"
+          label={t('dashboard.totalStories')}
           value={stats.total}
           icon={<ClipboardList size={20} />}
           accent="indigo"
           trend={todayTrend}
         />
         <StatCard
-          label="待审核需求"
+          label={t('dashboard.pendingReview')}
           value={stats.pending}
           icon={<AlertCircle size={20} />}
           accent="amber"
           pulse={stats.pending > 0}
         />
         <StatCard
-          label="已批准 / 激活中"
+          label={t('dashboard.approvedActive')}
           value={stats.approved + stats.inProgress}
           icon={<PlayCircle size={20} />}
           accent="cyan"
         />
         <StatCard
-          label="已完成需求"
+          label={t('dashboard.done')}
           value={stats.done}
           icon={<CheckCircle2 size={20} />}
           accent="emerald"
@@ -213,14 +216,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectSt
               <div className="p-1.5 rounded-md bg-indigo-50 text-indigo-600">
                 <TrendingUp size={15} />
               </div>
-              <h2 className="text-sm font-semibold text-slate-900 tracking-tight">近 7 天需求趋势</h2>
+              <h2 className="text-sm font-semibold text-slate-900 tracking-tight">{t('dashboard.trend7days')}</h2>
             </div>
             <div className="flex items-center gap-3 text-xs">
               <span className="flex items-center gap-1.5 text-slate-500">
-                <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500" />新增
+                <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500" />{t('reports.created')}
               </span>
               <span className="flex items-center gap-1.5 text-slate-500">
-                <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />完成
+                <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />{t('reports.done')}
               </span>
             </div>
           </div>
@@ -239,8 +242,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectSt
               <XAxis dataKey="date" stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} />
               <YAxis stroke="#94A3B8" fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} />
               <Tooltip content={<ChartTooltip />} cursor={{ stroke: 'rgba(79,70,229,0.15)', strokeWidth: 1 }} />
-              <Area type="monotone" dataKey="created" stroke="#4F46E5" strokeWidth={2} fill="url(#createdGrad)" name="新增" dot={{ r: 3, fill: '#4F46E5', strokeWidth: 0 }} activeDot={{ r: 5, fill: '#4F46E5', stroke: '#FFFFFF', strokeWidth: 2 }} />
-              <Area type="monotone" dataKey="done" stroke="#059669" strokeWidth={2} fill="url(#doneGrad)" name="完成" dot={{ r: 3, fill: '#059669', strokeWidth: 0 }} activeDot={{ r: 5, fill: '#059669', stroke: '#FFFFFF', strokeWidth: 2 }} />
+              <Area type="monotone" dataKey="created" stroke="#4F46E5" strokeWidth={2} fill="url(#createdGrad)" name={t('reports.created')} dot={{ r: 3, fill: '#4F46E5', strokeWidth: 0 }} activeDot={{ r: 5, fill: '#4F46E5', stroke: '#FFFFFF', strokeWidth: 2 }} />
+              <Area type="monotone" dataKey="done" stroke="#059669" strokeWidth={2} fill="url(#doneGrad)" name={t('reports.done')} dot={{ r: 3, fill: '#059669', strokeWidth: 0 }} activeDot={{ r: 5, fill: '#059669', stroke: '#FFFFFF', strokeWidth: 2 }} />
             </AreaChart>
           </ResponsiveContainer>
         </Card>
@@ -251,10 +254,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectSt
             <div className="p-1.5 rounded-md bg-violet-50 text-violet-600">
               <Target size={15} />
             </div>
-            <h2 className="text-sm font-semibold text-slate-900 tracking-tight">需求类型分布</h2>
+            <h2 className="text-sm font-semibold text-slate-900 tracking-tight">{t('dashboard.typeDistribution')}</h2>
           </div>
           {pieData.length === 0 ? (
-            <div className="py-8 text-center text-slate-400 text-xs">暂无类型数据</div>
+            <div className="py-8 text-center text-slate-400 text-xs">{t('common.noData')}</div>
           ) : (
             <>
               <div className="relative">
@@ -268,7 +271,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectSt
                 </ResponsiveContainer>
                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                   <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.total}</span>
-                  <span className="text-xs text-slate-400 uppercase tracking-wider">总数</span>
+                  <span className="text-xs text-slate-400 uppercase tracking-wider">{t('dashboard.totalStories')}</span>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-1.5 text-xs">
@@ -292,7 +295,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectSt
             <div className="p-1.5 rounded-md bg-cyan-50 text-cyan-600">
               <Zap size={15} />
             </div>
-            <h2 className="text-sm font-semibold text-slate-900 tracking-tight">状态分布</h2>
+            <h2 className="text-sm font-semibold text-slate-900 tracking-tight">{t('dashboard.statusDistribution')}</h2>
           </div>
           <ResponsiveContainer width="100%" height={200}>
             <BarChart data={statusData} margin={{ top: 5, right: 5, bottom: 0, left: -20 }}>
@@ -308,7 +311,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectSt
             <div className="flex justify-between items-center text-xs">
               <span className="text-slate-500 flex items-center gap-1.5">
                 <Activity size={12} className="text-primary" />
-                需求审批率
+                {t('dashboard.approvalRate')}
               </span>
               <span className="text-primary font-semibold tabular-nums">{approvalRate}%</span>
             </div>
@@ -328,13 +331,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectSt
               <div className="p-1.5 rounded-md bg-indigo-50 text-indigo-600">
                 <ClipboardList size={15} />
               </div>
-              <h2 className="text-sm font-semibold text-slate-900 tracking-tight">最近 Backlog 更新</h2>
+              <h2 className="text-sm font-semibold text-slate-900 tracking-tight">{t('dashboard.recentUpdates')}</h2>
             </div>
-            <span className="text-xs text-slate-400 font-mono">最新 {recentStories.length} 条</span>
+            <span className="text-xs text-slate-400 font-mono">{t('dashboard.latestCount', { count: recentStories.length })}</span>
           </div>
           <div className="divide-y divide-slate-200">
             {recentStories.length === 0 ? (
-              <EmptyState title="暂无需求数据" className="py-8" />
+              <EmptyState title={t('common.noData')} className="py-8" />
             ) : recentStories.map((story) => (
               <div
                 key={story.id}
@@ -351,7 +354,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectSt
                     <PriorityBadge priority={story.priority} size="xs" />
                     {story.assignee && (
                       <span className="flex items-center gap-0.5">
-                        <span className="text-slate-400">指派</span>
+                        <span className="text-slate-400">{t('common.assignee')}</span>
                         <span className="text-slate-600 font-medium">{story.assignee}</span>
                       </span>
                     )}

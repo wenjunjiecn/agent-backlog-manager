@@ -75,7 +75,7 @@ const MobileTabButton: React.FC<{
 const MORE_NAV_ITEMS: { key: NavKey; label: string; icon: LucideIcon }[] = [
   { key: 'execution', label: 'app.nav.execution', icon: FileCode2 },
   { key: 'reports', label: 'app.nav.reports', icon: BarChart3 },
-  { key: 'projects', label: '项目管理', icon: FolderKanban },
+  { key: 'projects', label: 'projects.title', icon: FolderKanban },
   { key: 'integrations', label: 'app.nav.integrations', icon: Plug },
   { key: 'settings', label: 'app.nav.settings', icon: SettingsIcon },
 ];
@@ -87,7 +87,11 @@ const App: React.FC = () => {
   const [page, setPage] = React.useState(1);
   const [pageSize] = React.useState(50);
   const [selectedStoryId, setSelectedStoryId] = React.useState<number | null>(null);
-  const [activeNav, setActiveNav] = React.useState<NavKey>('dashboard');
+  const [activeNav, setActiveNav] = React.useState<NavKey>(() => {
+    // P0: 读取用户设置的默认视图
+    const saved = localStorage.getItem('abm_default_view') as NavKey | null;
+    return saved || 'dashboard';
+  });
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -310,7 +314,7 @@ const App: React.FC = () => {
     } else if (activeNav === 'settings') {
       items.push({ label: t('app.nav.settings') });
     } else if (activeNav === 'projects') {
-      items.push({ label: '项目管理' });
+      items.push({ label: t('projects.title') });
     }
     return items;
   }, [activeNav, selectedStoryId, t]);
@@ -506,7 +510,7 @@ const App: React.FC = () => {
             activeNav === 'board' ? <StoryListSkeleton /> :
             <LoadingState text={t('app.loadingFromServer')} />
           ) : activeNav === 'dashboard' ? (
-            <Dashboard stories={stories} total={total} onSelectStory={setSelectedStoryId} />
+            <Dashboard stories={stories} total={total} onSelectStory={setSelectedStoryId} onCreateStory={() => setIsCreateOpen(true)} />
           ) : activeNav === 'board' ? (
             <StoryList
               stories={stories}
@@ -537,7 +541,7 @@ const App: React.FC = () => {
                 <Terminal size={28} />
               </div>
               <h3 className="text-base font-semibold text-slate-700">{t('app.nav.comingSoon')}</h3>
-              <p className="text-sm text-slate-500 mt-1">该模块正在开发中</p>
+              <p className="text-sm text-slate-500 mt-1">{t('app.nav.comingSoon')}</p>
             </div>
           )}
         </main>

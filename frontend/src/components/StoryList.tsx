@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Story, StoryStatus, StoryPriority, StoryType, storyApi } from '../api/client';
 import {
   Search, Plus, Download, ChevronLeft, ChevronRight, TableProperties, LayoutGrid, Kanban,
@@ -117,6 +118,7 @@ const DEFAULT_COLUMN_VISIBILITY: VisibilityState = {
 export const StoryList: React.FC<StoryListProps> = ({
   stories, total, page, pageSize, onPageChange, onSelectStory, onCreateStoryClick, currentRole, onRefresh,
 }) => {
+  const { t } = useTranslation();
   // 视图模式持久化
   const [viewMode, setViewMode] = React.useState<ViewMode>(() =>
     (localStorage.getItem('abm_viewMode') as ViewMode) || 'table'
@@ -264,13 +266,13 @@ export const StoryList: React.FC<StoryListProps> = ({
       {/* Header */}
       <div className="flex flex-col md:flex-row gap-3 items-start md:items-center justify-between">
         <div className="flex items-center gap-3">
-          <h2 className="text-lg font-semibold text-slate-900 tracking-tight">Backlog 需求看板</h2>
+          <h2 className="text-lg font-semibold text-slate-900 tracking-tight">{t('storyList.title')}</h2>
           <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-xs text-slate-600 font-mono">
             {filteredStories.length} / {total}
           </span>
           {activeFilterCount > 0 && (
             <span className="px-1.5 py-0.5 rounded-full bg-primary/10 text-primary text-xs font-medium">
-              {activeFilterCount} 项筛选
+              {activeFilterCount} {t('common.filter')}
             </span>
           )}
         </div>
@@ -279,14 +281,14 @@ export const StoryList: React.FC<StoryListProps> = ({
           <div className="flex items-center gap-1">
             <button
               onClick={() => handleExport('csv')}
-              title="导出 CSV"
+              title={t('storyList.exportCsv')}
               className="p-1.5 bg-white border border-slate-300 rounded-md text-slate-600 hover:text-slate-900 hover:border-slate-400 transition"
             >
               <FileSpreadsheet size={15} />
             </button>
             <button
               onClick={() => handleExport('md')}
-              title="导出 Markdown"
+              title={t('storyList.exportMd')}
               className="p-1.5 bg-white border border-slate-300 rounded-md text-slate-600 hover:text-slate-900 hover:border-slate-400 transition"
             >
               <Download size={15} />
@@ -299,14 +301,14 @@ export const StoryList: React.FC<StoryListProps> = ({
             onChange={setViewMode}
             size="sm"
             items={[
-              { value: 'table', label: '表格', icon: <TableProperties size={13} /> },
-              { value: 'cards', label: '卡片', icon: <LayoutGrid size={13} /> },
-              { value: 'kanban', label: '看板', icon: <Kanban size={13} /> },
+              { value: 'table', label: t('storyList.viewTable'), icon: <TableProperties size={13} /> },
+              { value: 'cards', label: t('storyList.viewCards'), icon: <LayoutGrid size={13} /> },
+              { value: 'kanban', label: t('storyList.viewKanban'), icon: <Kanban size={13} /> },
             ]}
           />
 
           <Button size="sm" icon={<Plus size={15} />} onClick={onCreateStoryClick}>
-            提议需求
+            {t('app.propose')}
           </Button>
         </div>
       </div>
@@ -318,17 +320,17 @@ export const StoryList: React.FC<StoryListProps> = ({
             <div className="p-1.5 rounded-md bg-primary/10 text-primary">
               <CheckCheck size={14} />
             </div>
-            已选择 <strong className="text-slate-900">{selectedIds.size}</strong> 条需求
+            {t('storyList.bulkSelected', { count: selectedIds.size })}
           </div>
           <div className="flex gap-2">
             <Button size="xs" variant="success" icon={<Plus size={12} />} onClick={() => handleBulkReview(true)}>
-              批量批准
+              {t('storyList.bulkApprove')}
             </Button>
             <Button size="xs" variant="danger" icon={<X size={12} />} onClick={() => handleBulkReview(false)}>
-              批量拒绝
+              {t('storyList.bulkReject')}
             </Button>
             <Button size="xs" variant="ghost" onClick={() => setSelectedIds(new Set())}>
-              取消
+              {t('storyList.bulkCancel')}
             </Button>
           </div>
         </Card>
@@ -341,7 +343,7 @@ export const StoryList: React.FC<StoryListProps> = ({
             <Search size={14} className="absolute inset-y-0 left-3 my-auto text-slate-400 pointer-events-none" />
             <input
               type="text"
-              placeholder="搜索标题、描述..."
+              placeholder={t('storyList.searchPlaceholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-9 pr-3 py-2 input-field text-sm"
@@ -356,39 +358,39 @@ export const StoryList: React.FC<StoryListProps> = ({
             )}
           </div>
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as any)} className="input-field text-sm py-2">
-            <option value="ALL">全部状态</option>
-            <option value="PENDING_REVIEW">待审核</option>
-            <option value="APPROVED">已批准</option>
-            <option value="REJECTED">已拒绝</option>
-            <option value="IN_PROGRESS">开发中</option>
-            <option value="DONE">已完成</option>
-            <option value="BLOCKED">已阻塞</option>
-            <option value="CANCELLED">已取消</option>
+            <option value="ALL">{t('storyList.filterAllStatus')}</option>
+            <option value="PENDING_REVIEW">{t('status.PENDING_REVIEW')}</option>
+            <option value="APPROVED">{t('status.APPROVED')}</option>
+            <option value="REJECTED">{t('status.REJECTED')}</option>
+            <option value="IN_PROGRESS">{t('status.IN_PROGRESS')}</option>
+            <option value="DONE">{t('status.DONE')}</option>
+            <option value="BLOCKED">{t('status.BLOCKED')}</option>
+            <option value="CANCELLED">{t('status.CANCELLED')}</option>
           </select>
           <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value as any)} className="input-field text-sm py-2">
-            <option value="ALL">全部优先级</option>
-            <option value="P0">P0 (最高)</option>
-            <option value="P1">P1 (高)</option>
-            <option value="P2">P2 (中)</option>
-            <option value="P3">P3 (低)</option>
+            <option value="ALL">{t('storyList.filterAllPriority')}</option>
+            <option value="P0">{t('priority.P0')}</option>
+            <option value="P1">{t('priority.P1')}</option>
+            <option value="P2">{t('priority.P2')}</option>
+            <option value="P3">{t('priority.P3')}</option>
           </select>
           <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as any)} className="input-field text-sm py-2">
-            <option value="ALL">全部类型</option>
-            <option value="feature">新功能</option>
-            <option value="bug">缺陷修复</option>
-            <option value="optimization">性能优化</option>
-            <option value="refactor">重构</option>
-            <option value="security">安全加固</option>
+            <option value="ALL">{t('storyList.filterAllType')}</option>
+            <option value="feature">{t('type.feature')}</option>
+            <option value="bug">{t('type.bug')}</option>
+            <option value="optimization">{t('type.optimization')}</option>
+            <option value="refactor">{t('type.refactor')}</option>
+            <option value="security">{t('type.security')}</option>
           </select>
         </div>
         {hasActiveFilters && (
           <div className="mt-2.5 pt-2.5 border-t border-slate-200 flex items-center justify-between">
-            <span className="text-xs text-slate-500">已应用筛选条件</span>
+            <span className="text-xs text-slate-500">{t('storyList.filtersApplied')}</span>
             <button
               onClick={clearFilters}
               className="text-xs text-primary hover:text-primary-hover font-medium flex items-center gap-1 transition"
             >
-              <X size={11} /> 清除筛选
+              <X size={11} /> {t('storyList.clearFilters')}
             </button>
           </div>
         )}
@@ -400,8 +402,8 @@ export const StoryList: React.FC<StoryListProps> = ({
       ) : filteredStories.length === 0 ? (
         <Card>
           <NoResults
-            title="未找到匹配的需求"
-            description={hasActiveFilters ? '请尝试调整筛选条件或搜索关键词' : '暂无 Backlog 需求数据'}
+            title={t('storyList.noResults')}
+            description={hasActiveFilters ? t('storyList.noResultsDesc') : t('common.noData')}
           />
         </Card>
       ) : viewMode === 'table' ? (
@@ -564,7 +566,9 @@ export const StoryList: React.FC<StoryListProps> = ({
 
           {/* Pagination */}
           <div className="flex items-center justify-between px-3 py-2.5 border-t border-slate-200 text-xs text-slate-600">
-            <span>共 <strong className="text-slate-900">{total}</strong> 条,第 <strong className="text-slate-900">{page}</strong>/{totalPages} 页</span>
+            <div className="text-xs text-slate-500">
+              {t('storyList.paginationTotal', { total, page, totalPages })}
+            </div>
             <div className="flex items-center gap-1">
               <button
                 onClick={() => onPageChange(page - 1)}

@@ -10,11 +10,11 @@ type SettingsTab = 'preferences' | 'notifications' | 'token' | 'featureFlags' | 
 interface NavItem { key: SettingsTab; label: string; icon: typeof User; adminOnly?: boolean; }
 
 const NAV_ITEMS: NavItem[] = [
-  { key: 'preferences', label: '偏好设置', icon: User },
-  { key: 'notifications', label: '通知设置', icon: Bell },
-  { key: 'token', label: 'API Token', icon: Key },
-  { key: 'featureFlags', label: '功能开关', icon: ToggleRight, adminOnly: true },
-  { key: 'envVars', label: '环境变量', icon: Shield, adminOnly: true },
+  { key: 'preferences', label: 'settings.preferences', icon: User },
+  { key: 'notifications', label: 'settings.notifications', icon: Bell },
+  { key: 'token', label: 'settings.apiToken', icon: Key },
+  { key: 'featureFlags', label: 'settings.featureFlags', icon: ToggleRight, adminOnly: true },
+  { key: 'envVars', label: 'settings.envVars', icon: Shield, adminOnly: true },
 ];
 
 export const SettingsCenter: React.FC<{ currentRole: 'human' | 'agent'; currentUser?: string }> = ({ currentRole }) => {
@@ -31,6 +31,18 @@ export const SettingsCenter: React.FC<{ currentRole: 'human' | 'agent'; currentU
     localStorage.setItem('abm_theme', theme);
     localStorage.setItem('abm_default_view', defaultView);
     i18n.changeLanguage(lang);
+    // P0: 深色模式实时生效 — 立即应用主题
+    const applyTheme = (th: string) => {
+      if (th === 'dark') {
+        document.documentElement.classList.add('dark');
+      } else if (th === 'system') {
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.classList.toggle('dark', prefersDark);
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    };
+    applyTheme(theme);
     toast.success(t('common.save'));
   };
 
@@ -55,7 +67,7 @@ export const SettingsCenter: React.FC<{ currentRole: 'human' | 'agent'; currentU
                 }`}
               >
                 <Icon size={15} />
-                <span>{item.label}</span>
+                <span>{t(item.label)}</span>
               </button>
             );
           })}
