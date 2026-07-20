@@ -50,7 +50,6 @@ All variables are **optional** with sensible defaults. Set them explicitly for p
 | `PORT`             | `3001`                           | Server port                                      |
 | `JWT_SECRET`       | auto-generated per session       | JWT signing secret. Set for persistent tokens.   |
 | `ABM_AUTH_SECRET`  | `abm-dev-auth-secret`            | Shared secret for token issuance                 |
-| `REDIS_URL`        | _(unset → in-memory fallback)_   | Optional Redis for distributed cache             |
 | `ALLOWED_ORIGINS`  | localhost variants               | Comma-separated CORS origins                     |
 | `ABM_AGENT_ID`     | `coder-agent-1`                  | Default agent identity for MCP tool calls        |
 
@@ -65,9 +64,6 @@ DATABASE_URL=file:/data/abm.db npx agent-backlog-manager
 
 # Or just change the data directory
 ABM_DATA_DIR=~/.abm npx agent-backlog-manager
-
-# Connect to Redis (optional, for multi-instance cache)
-REDIS_URL=redis://localhost:6379 npx agent-backlog-manager
 ```
 
 ---

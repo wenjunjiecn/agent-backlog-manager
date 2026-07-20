@@ -1,10 +1,31 @@
-import Redis from 'ioredis';
+/**
+ * In-memory cache — replaces the former Redis-backed cache.
+ *
+ * Exposes the same API surface (`getCached`, `setCached`, `clearCachePattern`)
+ * so that existing consumers don't need to change their imports.
+ *
+ * NOTE: This is a single-process cache. For multi-instance deployments a
+ * shared cache layer (e.g. Redis) would need to be re-introduced, but the
+ * current single-node deployment model does not require it.
+ */
 
-const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
+interface CacheEntry {
+  value: string;
+  expiry: number; // epoch ms
+}
 
-// Simple in-memory fallback store
 class MemoryCache {
-  private store = new Map<string, { value: string; expiry: number }>();
+  private store = new Map<string, CacheEntry>();
+  /** Periodic cleanup interval (ms). */
+  private readonly cleanupIntervalMs = 60_000;
+  private cleanupTimer: NodeJS.Timeout | null = null;
+
+  constructor() {
+    // Lazy-start cleanup; runs every 60s to evict expired entries.
+    this.cleanupTimer = setInterval(() => this.evictExpired(), this.cleanupIntervalMs);
+    // Allow the process to exit even if the timer is still running.
+    if (this.cleanupTimer.unref) this.cleanupTimer.unref();
+  }
 
   async get(key: string): Promise<string | null> {
     const item = this.store.get(key);
@@ -25,8 +46,8 @@ class MemoryCache {
 
   async keys(pattern: string): Promise<string[]> {
     const keysArray = Array.from(this.store.keys());
-    // Basic glob pattern to regex converter
-    const regexStr = '^' + pattern.replace(/\*/g, '.*') + '$';
+    // Convert glob pattern (* → .*) to RegExp
+    const regexStr = '^' + pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
     const regex = new RegExp(regexStr);
     return keysArray.filter((k) => regex.test(k));
   }
@@ -34,40 +55,31 @@ class MemoryCache {
   async del(...keys: string[]): Promise<void> {
     keys.forEach((k) => this.store.delete(k));
   }
+
+  /** Remove all expired entries to bound memory growth. */
+  private evictExpired(): void {
+    const now = Date.now();
+    for (const [key, entry] of this.store) {
+      if (now > entry.expiry) {
+        this.store.delete(key);
+      }
+    }
+  }
+
+  /** Clear all cached entries (useful for tests / shutdown). */
+  flush(): void {
+    this.store.clear();
+  }
 }
 
-const memoryFallback = new MemoryCache();
-let useRedis = true;
+const memoryCache = new MemoryCache();
 
-export const redis = new Redis(redisUrl, {
-  maxRetriesPerRequest: 1, // Fail fast to activate mock memory mode
-  lazyConnect: true, // Don't block startup
-  retryStrategy() {
-    console.warn('Redis connection failed. Gracefully falling back to IN-MEMORY Mock cache.');
-    useRedis = false;
-    return null; // Stop retrying
-  },
-});
-
-// Connect asynchronously to check status without blocking
-redis.connect().catch(() => {
-  // Error handled by retryStrategy and event listeners
-});
-
-redis.on('connect', () => {
-  console.log('Redis connected successfully');
-  useRedis = true;
-});
-
-redis.on('error', () => {
-  // Suppress continuous log flood, use fallback
-  useRedis = false;
-});
-
-// Cache helper functions
+// ============================================================
+// Cache helper functions (API-compatible with previous Redis impl)
+// ============================================================
 export const getCached = async <T>(key: string): Promise<T | null> => {
   try {
-    const data = useRedis ? await redis.get(key) : await memoryFallback.get(key);
+    const data = await memoryCache.get(key);
     return data ? JSON.parse(data) : null;
   } catch (err) {
     console.error(`Failed to get cache for key ${key}:`, err);
@@ -78,11 +90,7 @@ export const getCached = async <T>(key: string): Promise<T | null> => {
 export const setCached = async (key: string, value: any, ttlSeconds = 300): Promise<void> => {
   try {
     const data = JSON.stringify(value);
-    if (useRedis) {
-      await redis.setex(key, ttlSeconds, data);
-    } else {
-      await memoryFallback.setex(key, ttlSeconds, data);
-    }
+    await memoryCache.setex(key, ttlSeconds, data);
   } catch (err) {
     console.error(`Failed to set cache for key ${key}:`, err);
   }
@@ -90,31 +98,9 @@ export const setCached = async (key: string, value: any, ttlSeconds = 300): Prom
 
 export const clearCachePattern = async (pattern: string): Promise<void> => {
   try {
-    if (useRedis) {
-      // Use SCAN (non-blocking, cursor-based) instead of KEYS which blocks the
-      // Redis event loop in O(N) and can stall production instances.
-      const keys: string[] = [];
-      let cursor = '0';
-      do {
-        const [nextCursor, batch] = await redis.scan(
-          cursor,
-          'MATCH',
-          pattern,
-          'COUNT',
-          100
-        );
-        cursor = nextCursor;
-        if (batch.length > 0) keys.push(...batch);
-      } while (cursor !== '0');
-
-      if (keys.length > 0) {
-        await redis.del(...keys);
-      }
-    } else {
-      const keys = await memoryFallback.keys(pattern);
-      if (keys.length > 0) {
-        await memoryFallback.del(...keys);
-      }
+    const keys = await memoryCache.keys(pattern);
+    if (keys.length > 0) {
+      await memoryCache.del(...keys);
     }
   } catch (err) {
     console.error(`Failed to clear cache pattern ${pattern}:`, err);
