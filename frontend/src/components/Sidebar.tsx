@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   LayoutGrid,
   ClipboardList,
@@ -38,43 +39,41 @@ interface NavGroup {
 }
 
 // ============================================================
-// 导航配置 — 预留扩展位
+// 角色可见性矩阵 — 哪些导航项对 Agent 角色隐藏
+// ============================================================
+const AGENT_HIDDEN_NAV: Set<NavKey> = new Set(['integrations', 'settings']);
+
+// ============================================================
+// 导航配置 — 信息架构优化: 4 大区,层次清晰
 // ============================================================
 const NAV_GROUPS: NavGroup[] = [
   {
     groupKey: 'workspace',
-    groupLabel: '工作台',
+    groupLabel: 'app.nav.groupWorkspace',
     groupLabelEn: 'Workspace',
     items: [
-      { key: 'dashboard', label: '治理大盘', labelEn: 'Dashboard', icon: LayoutGrid, enabled: true },
-    ],
-  },
-  {
-    groupKey: 'backlog',
-    groupLabel: '需求管理',
-    groupLabelEn: 'Backlog',
-    items: [
-      { key: 'board', label: '需求看板', labelEn: 'Backlog Board', icon: ClipboardList, enabled: true },
+      { key: 'dashboard', label: 'app.nav.dashboard', labelEn: 'Dashboard', icon: LayoutGrid, enabled: true },
+      { key: 'board', label: 'app.nav.board', labelEn: 'Backlog Board', icon: ClipboardList, enabled: true },
     ],
   },
   {
     groupKey: 'governance',
-    groupLabel: '治理中心',
+    groupLabel: 'app.nav.groupGovernance',
     groupLabelEn: 'Governance',
     items: [
-      { key: 'approvals', label: '审批中心', labelEn: 'Approvals', icon: CheckSquare, enabled: true },
-      { key: 'execution', label: '执行日志', labelEn: 'Execution Logs', icon: FileCode2, enabled: true },
-      { key: 'reports', label: '报表', labelEn: 'Reports', icon: BarChart3, enabled: true },
+      { key: 'approvals', label: 'app.nav.approvals', labelEn: 'Approvals', icon: CheckSquare, enabled: true },
+      { key: 'execution', label: 'app.nav.execution', labelEn: 'Execution Logs', icon: FileCode2, enabled: true },
+      { key: 'reports', label: 'app.nav.reports', labelEn: 'Reports', icon: BarChart3, enabled: true },
     ],
   },
   {
     groupKey: 'settings',
-    groupLabel: '设置',
+    groupLabel: 'app.nav.groupSettings',
     groupLabelEn: 'Settings',
     items: [
       { key: 'projects', label: '项目管理', labelEn: 'Projects', icon: FolderKanban, enabled: true },
-      { key: 'integrations', label: '集成', labelEn: 'Integrations', icon: Plug, enabled: true },
-      { key: 'settings', label: '设置', labelEn: 'Settings', icon: Settings, enabled: true },
+      { key: 'integrations', label: 'app.nav.integrations', labelEn: 'Integrations', icon: Plug, enabled: true },
+      { key: 'settings', label: 'app.nav.settings', labelEn: 'Settings', icon: Settings, enabled: true },
     ],
   },
 ];
@@ -201,6 +200,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeNav, onNavChange, pendingCount,
   projects, selectedProjectId, onProjectChange, onManageProjects,
 }) => {
+  const { t } = useTranslation();
+  const role = typeof localStorage !== 'undefined' ? (localStorage.getItem('abm_role') as 'human' | 'agent') || 'human' : 'human';
+
+  // 根据角色过滤导航组
+  const visibleNavGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !(role === 'agent' && AGENT_HIDDEN_NAV.has(item.key))),
+  })).filter((group) => group.items.length > 0);
+
   return (
     <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white">
       {/* Logo 区 */}
@@ -226,10 +234,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* 导航区 */}
       <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-6">
-        {NAV_GROUPS.map((group) => (
+        {visibleNavGroups.map((group) => (
           <div key={group.groupKey} className="space-y-1">
             <div className="px-3 mb-1.5 text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              {group.groupLabel}
+              {t(group.groupLabel)}
             </div>
             {group.items.map((item) => {
               const Icon = item.icon;
@@ -249,7 +257,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   title={!item.enabled ? '即将上线' : undefined}
                 >
                   <Icon size={16} className="shrink-0" />
-                  <span className="flex-1 text-left">{item.label}</span>
+                  <span className="flex-1 text-left">{t(item.label)}</span>
                   {item.key === 'board' && pendingCount !== undefined && pendingCount > 0 && (
                     <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-700">
                       {pendingCount}

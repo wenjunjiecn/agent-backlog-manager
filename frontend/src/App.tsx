@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { Story, storyApi, projectApi, Project } from './api/client';
 import Dashboard from './components/Dashboard';
 import StoryList from './components/StoryList';
@@ -13,7 +13,7 @@ import { ProjectsCenter } from './components/ProjectsCenter';
 import { NotificationBell } from './components/NotificationBell';
 import { Sidebar, type NavKey } from './components/Sidebar';
 import { Breadcrumb, type BreadcrumbItem } from './components/Breadcrumb';
-import { useSSE } from './hooks/useSSE';
+import { useSSE, type SSEConnectionStatus } from './hooks/useSSE';
 import { Toaster } from 'react-hot-toast';
 import {
   Plus,
@@ -23,11 +23,61 @@ import {
   Terminal,
   Globe,
   ChevronDown,
+  LayoutGrid,
+  ClipboardList,
+  CheckSquare,
+  FileCode2,
+  BarChart3,
+  FolderKanban,
+  Plug,
+  Settings as SettingsIcon,
+  MoreHorizontal,
+  X,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import './i18n';
 import { useTranslation } from 'react-i18next';
-import { LoadingState } from './components/ui';
+import { DashboardSkeleton, StoryListSkeleton, ConnectionStatus, RouteProgress, LoadingState } from './components/ui';
+import type { LucideIcon } from 'lucide-react';
+
+// ============================================================
+// 移动端底部 Tab 按钮
+// ============================================================
+const MobileTabButton: React.FC<{
+  icon: LucideIcon;
+  label: string;
+  active: boolean;
+  onClick: () => void;
+  badge?: number;
+}> = ({ icon: Icon, label, active, onClick, badge }) => (
+  <button
+    onClick={onClick}
+    className={`flex-1 flex flex-col items-center gap-0.5 py-2 transition ${
+      active ? 'text-primary' : 'text-slate-500'
+    }`}
+  >
+    <div className="relative">
+      <Icon size={20} />
+      {badge !== undefined && badge > 0 && (
+        <span className="absolute -top-1.5 -right-2 min-w-4 h-4 px-1 text-[9px] font-bold rounded-full bg-amber-500 text-white flex items-center justify-center">
+          {badge > 99 ? '99+' : badge}
+        </span>
+      )}
+    </div>
+    <span className="text-[10px] font-medium leading-none">{label}</span>
+  </button>
+);
+
+// ============================================================
+// 移动端「更多」面板导航项
+// ============================================================
+const MORE_NAV_ITEMS: { key: NavKey; label: string; icon: LucideIcon }[] = [
+  { key: 'execution', label: 'app.nav.execution', icon: FileCode2 },
+  { key: 'reports', label: 'app.nav.reports', icon: BarChart3 },
+  { key: 'projects', label: '项目管理', icon: FolderKanban },
+  { key: 'integrations', label: 'app.nav.integrations', icon: Plug },
+  { key: 'settings', label: 'app.nav.settings', icon: SettingsIcon },
+];
 
 const App: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -40,6 +90,11 @@ const App: React.FC = () => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  // UX: 路由切换进度条 + 移动端更多面板 + SSE 连接状态
+  const [routeProgress, setRouteProgress] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [sseStatus, setSSEStatus] = useState<SSEConnectionStatus>('connecting');
 
   // Multi-project support
   const [projects, setProjects] = useState<Project[]>([]);
@@ -64,18 +119,31 @@ const App: React.FC = () => {
     else { localStorage.setItem('abm_role', 'human'); localStorage.setItem('abm_user', 'admin-developer'); }
   }, []);
 
-  const fetchStories = React.useCallback(async () => {
-    setLoading(true); setError('');
+  const fetchStories = React.useCallback(async (silent = false) => {
+    if (!silent) { setLoading(true); setError(''); }
     try {
       const data = await storyApi.list({ page, pageSize, projectId: selectedProjectId ?? undefined });
       setStories(data.stories);
       setTotal(data.total);
     } catch (err: any) {
-      setError(t('app.connectionError'));
-    } finally { setLoading(false); }
+      if (!silent) setError(t('app.connectionError'));
+    } finally {
+      if (!silent) setLoading(false);
+    }
   }, [page, pageSize, t, selectedProjectId]);
 
   React.useEffect(() => { fetchStories(); }, [fetchStories, role]);
+
+  // UX: 乐观更新 — 操作后先更新本地状态,失败时回滚
+  const updateStoryLocal = useCallback((id: number, patch: Partial<Story>) => {
+    setStories((prev) => prev.map((s) => s.id === id ? { ...s, ...patch } : s));
+  }, []);
+
+  // UX: 路由切换进度条触发
+  const triggerRouteProgress = useCallback(() => {
+    setRouteProgress(true);
+    setTimeout(() => setRouteProgress(false), 450);
+  }, []);
 
   // Fetch projects on mount
   const fetchProjects = React.useCallback(async () => {
@@ -101,13 +169,35 @@ const App: React.FC = () => {
     else localStorage.removeItem('abm_project_id');
   }, []);
 
-  // Epic 4.1: SSE real-time updates
+  // UX Epic 4.1: SSE real-time updates — 局部更新 + 乐观更新 + 连接状态
   useSSE((event) => {
-    fetchStories();
-    if (event.type === 'story.created') toast('新需求已提议', { icon: '📋' });
-    if (event.type === 'story.reviewed') toast.success('需求审核已更新');
-    if (event.type === 'execution.logged') toast('执行日志已登记', { icon: '⚡' });
-  }, !selectedStoryId);
+    // 静默刷新,不触发 loading 状态
+    fetchStories(true);
+
+    // 乐观局部更新 — 不等全量 refetch 即更新 UI
+    if (event.type === 'story.status_changed' && event.payload) {
+      updateStoryLocal(event.storyId, { status: event.payload.status, updatedAt: new Date().toISOString() });
+    } else if (event.type === 'story.reviewed' && event.payload) {
+      updateStoryLocal(event.storyId, {
+        status: event.payload.status,
+        reviewedBy: event.payload.reviewedBy,
+        reviewComment: event.payload.reviewComment,
+        updatedAt: new Date().toISOString(),
+      });
+    } else if (event.type === 'story.updated' && event.payload) {
+      updateStoryLocal(event.storyId, event.payload);
+    } else if (event.type === 'story.created' && event.payload) {
+ // 新需求插入到列表头部
+      setStories((prev) => [event.payload, ...prev]);
+      setTotal((prev) => prev + 1);
+    }
+
+    // Toast 通知
+    if (event.type === 'story.created') toast(t('toast.storyCreated'), { icon: '📋' });
+    if (event.type === 'story.reviewed') toast.success(t('toast.storyReviewed'));
+    if (event.type === 'execution.logged') toast(t('toast.executionLogged'), { icon: '⚡' });
+    if (event.type === 'story.status_changed') toast.success(t('toast.statusUpdated'));
+  }, !selectedStoryId, { onStatusChange: setSSEStatus });
 
   const handleRoleToggle = (newRole: 'human' | 'agent') => {
     const newUser = newRole === 'human' ? 'admin-developer' : 'coder-agent-1';
@@ -128,11 +218,14 @@ const App: React.FC = () => {
   };
 
   const handleNavChange = (key: NavKey) => {
+    triggerRouteProgress();
     setActiveNav(key);
     setSelectedStoryId(null);
+    setMobileMoreOpen(false);
   };
 
   const handleManageProjects = () => {
+    triggerRouteProgress();
     setActiveNav('projects');
     setSelectedStoryId(null);
   };
@@ -241,6 +334,11 @@ const App: React.FC = () => {
 
             {/* 右:操作区 */}
             <div className="flex items-center gap-2 shrink-0">
+              {/* SSE 连接状态指示器 */}
+              <div className="hidden sm:block">
+                <ConnectionStatus status={sseStatus} />
+              </div>
+
               {/* 创建需求 */}
               <button
                 onClick={() => setIsCreateOpen(true)}
@@ -340,8 +438,11 @@ const App: React.FC = () => {
           </div>
         </header>
 
-        {/* 主内容 */}
-        <main className="flex-1 px-6 py-6 max-w-[1600px] w-full mx-auto">
+        {/* 路由切换进度条 */}
+        <RouteProgress active={routeProgress} />
+
+        {/* 主内容 — 移动端底部留白避免被 Tab 遮挡 */}
+        <main className="flex-1 px-6 py-6 max-w-[1600px] w-full mx-auto pb-20 md:pb-6">
           {error && (
             <div className="mb-6 p-4 rounded-lg border border-red-200 bg-red-50 text-red-700 text-sm flex items-center justify-between animate-fade-in-up">
               <div className="flex items-center gap-2.5">
@@ -351,7 +452,7 @@ const App: React.FC = () => {
                 <span>{error}</span>
               </div>
               <button
-                onClick={fetchStories}
+                onClick={() => fetchStories()}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-red-50 border border-red-200 rounded-md text-xs font-medium transition"
               >
                 <RefreshCw size={12} />
@@ -369,6 +470,9 @@ const App: React.FC = () => {
               currentUser={user}
             />
           ) : loading && stories.length === 0 ? (
+            // UX: 根据当前页面展示对应骨架屏,而非单一 spinner
+            activeNav === 'dashboard' ? <DashboardSkeleton /> :
+            activeNav === 'board' ? <StoryListSkeleton /> :
             <LoadingState text={t('app.loadingFromServer')} />
           ) : activeNav === 'dashboard' ? (
             <Dashboard stories={stories} onSelectStory={setSelectedStoryId} />
@@ -417,30 +521,70 @@ const App: React.FC = () => {
         />
       )}
 
-      {/* 移动端浮动创建按钮 */}
+      {/* 移动端浮动创建按钮 — 上移避免遮挡底部 Tab */}
       <button
         onClick={() => setIsCreateOpen(true)}
-        className="md:hidden fixed bottom-6 right-6 w-12 h-12 rounded-full bg-primary hover:bg-primary-hover text-white shadow-lg flex items-center justify-center active:scale-90 transition-all z-30"
+        className="md:hidden fixed bottom-20 right-4 w-12 h-12 rounded-full bg-primary hover:bg-primary-hover text-white shadow-lg flex items-center justify-center active:scale-90 transition-all z-30"
         title={t('app.propose')}
       >
         <Plus size={22} />
       </button>
 
-      {/* 移动端底部 Tab(简化) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex z-30">
-        <button
-          onClick={() => handleNavChange('dashboard')}
-          className={`flex-1 py-2.5 text-xs font-medium ${activeNav === 'dashboard' ? 'text-primary' : 'text-slate-500'}`}
-        >
-          {t('app.nav.dashboard')}
-        </button>
-        <button
-          onClick={() => handleNavChange('board')}
-          className={`flex-1 py-2.5 text-xs font-medium ${activeNav === 'board' ? 'text-primary' : 'text-slate-500'}`}
-        >
-          {t('app.nav.board')}
-        </button>
-            </nav>
+      {/* 移动端底部 Tab 导航 — 扩展为 3+更多 */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex z-30 items-stretch">
+        <MobileTabButton icon={LayoutGrid} label={t('app.nav.dashboard')} active={activeNav === 'dashboard'} onClick={() => handleNavChange('dashboard')} />
+        <MobileTabButton icon={ClipboardList} label={t('app.nav.board')} active={activeNav === 'board'} onClick={() => handleNavChange('board')} badge={pendingCount} />
+        <MobileTabButton icon={CheckSquare} label={t('app.nav.approvals')} active={activeNav === 'approvals'} onClick={() => handleNavChange('approvals')} badge={pendingCount} />
+        <MobileTabButton icon={MoreHorizontal} label={t('common.more')} active={false} onClick={() => setMobileMoreOpen(true)} />
+      </nav>
+
+      {/* 移动端「更多」底部弹出面板 */}
+      {mobileMoreOpen && (
+        <>
+          {/* 遮罩层 */}
+          <div
+            className="md:hidden fixed inset-0 bg-slate-900/40 z-40 bottom-sheet-overlay"
+            onClick={() => setMobileMoreOpen(false)}
+          />
+          {/* 弹出面板 */}
+          <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white rounded-t-2xl z-50 bottom-sheet-enter max-h-[70vh] overflow-y-auto">
+            {/* 拖拽指示器 */}
+            <div className="flex justify-center pt-3 pb-1">
+              <div className="w-10 h-1 rounded-full bg-slate-300" />
+            </div>
+            {/* 关闭按钮 */}
+            <div className="flex items-center justify-between px-5 py-2">
+              <h3 className="text-sm font-semibold text-slate-900">{t('common.more')}</h3>
+              <button onClick={() => setMobileMoreOpen(false)} className="p-1 text-slate-400 hover:text-slate-600">
+                <X size={18} />
+              </button>
+            </div>
+            {/* 导航项网格 */}
+            <div className="grid grid-cols-3 gap-3 p-5">
+              {MORE_NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeNav === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    onClick={() => handleNavChange(item.key)}
+                    className={`flex flex-col items-center gap-2 p-3 rounded-xl transition ${
+                      isActive ? 'bg-primary/10 text-primary' : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                      isActive ? 'bg-primary/15' : 'bg-slate-100'
+                    }`}>
+                      <Icon size={18} />
+                    </div>
+                    <span className="text-xs font-medium text-center leading-tight">{t(item.label)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 };

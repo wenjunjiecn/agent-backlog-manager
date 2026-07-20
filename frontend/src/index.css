@@ -238,3 +238,47 @@
   0% { transform: translateX(20px); opacity: 0; }
   100% { transform: translateX(0); opacity: 1; }
 }
+
+/* ============================================================
+   路由切换进度条动画
+   ============================================================ */
+@keyframes routeProgress {
+  0% { width: 0%; opacity: 1; }
+  50% { width: 70%; opacity: 1; }
+  90% { width: 95%; opacity: 1; }
+  100% { width: 100%; opacity: 0; }
+}
+.route-progress-bar {
+  animation: routeProgress 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  box-shadow: 0 0 8px 0 rgba(79, 70, 229, 0.5);
+}
+
+/* ============================================================
+   底部弹出面板动画 (移动端「更多」导航)
+   ============================================================ */
+@keyframes slideUpSheet {
+  0% { transform: translateY(100%); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+.bottom-sheet-enter {
+  animation: slideUpSheet 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fadeIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+.bottom-sheet-overlay {
+  animation: fadeIn 0.15s ease-out forwards;
+}
+
+/* ============================================================
+   乐观更新高亮闪烁动画
+   ============================================================ */
+@keyframes optimisticFlash {
+  0% { background-color: rgba(79, 70, 229, 0.12); }
+  100% { background-color: transparent; }
+}
+.optimistic-highlight {
+  animation: optimisticFlash 0.8s ease-out forwards;
+}
