@@ -278,8 +278,7 @@ export function createMcpServer(service: StoryService): Server {
           const parsed = addCommentSchema.safeParse(args);
           if (!parsed.success) return validationError(parsed.error);
           const { story_id, comment } = parsed.data;
-          // Use updateStory with empty fields to record COMMENTED action via history
-          await service.updateStory(story_id, {}, agentId);
+          await service.addComment(story_id, comment, agentId);
           mcpToolCounter(name, 'success');
           return textContent({ message: 'Comment added.', story_id });
         }

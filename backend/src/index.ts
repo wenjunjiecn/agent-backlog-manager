@@ -28,6 +28,8 @@ import { asyncHandler, errorHandler } from './interfaces/middlewares/error-handl
 import { createMcpServer } from './interfaces/mcp/mcp-handler';
 import { eventBus, StoryEvent } from './domain/events';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
+import { logger } from './infrastructure/logger';
+import { AnalyticsRepository } from './infrastructure/analytics-repository';
 
 dotenv.config();
 
@@ -102,16 +104,17 @@ const readLimiter = rateLimit({ windowMs: 60 * 1000, max: 300, standardHeaders: 
 // Dependency injection
 // ============================================================
 const storyRepo = new StoryRepository();
+const analyticsRepo = new AnalyticsRepository();
 const storyService = new StoryService(storyRepo);
 const storyController = new StoryController(storyService);
 const authController = new AuthController();
 const sprintController = new SprintController(storyService);
 const notificationController = new NotificationController(storyService);
-const approvalService = new ApprovalService();
+const approvalService = new ApprovalService(analyticsRepo);
 const approvalController = new ApprovalController(approvalService);
-const executionService = new ExecutionService();
+const executionService = new ExecutionService(analyticsRepo);
 const executionController = new ExecutionController(executionService);
-const reportService = new ReportService();
+const reportService = new ReportService(analyticsRepo);
 const reportController = new ReportController(reportService);
 const projectController = new ProjectController(storyService);
 
@@ -158,7 +161,7 @@ function clearMcpSession(sessionId: string) {
   if (!session) return;
   clearTimeout(session.timeout);
   mcpTransports.delete(sessionId);
-  console.log(JSON.stringify({ level: 'info', msg: 'MCP session cleared', sessionId }));
+  logger.info('MCP session cleared', { sessionId });
 }
 
 function refreshMcpSessionTimer(sessionId: string) {
@@ -173,7 +176,7 @@ function refreshMcpSessionTimer(sessionId: string) {
 
 app.get('/api/mcp/sse', async (req, res) => {
   const sessionId = randomUUID();
-  console.log(JSON.stringify({ level: 'info', msg: 'MCP SSE new connection', sessionId }));
+  logger.info('MCP SSE new connection', { sessionId });
   const transport = new SSEServerTransport(`/api/mcp/message?sessionId=${sessionId}`, res);
   mcpTransports.set(sessionId, { transport, timeout: setTimeout(() => clearMcpSession(sessionId), SESSION_TIMEOUT_MS) });
   req.on('close', () => clearMcpSession(sessionId));
@@ -199,10 +202,39 @@ app.use('/api/approvals', authMiddleware, auditLogger);
 app.use('/api/executions', authMiddleware, auditLogger);
 app.use('/api/reports', authMiddleware, auditLogger);
 
+// ============================================================
+// Epic 4.1: SSE story stream — MUST be registered before /:id routes
+// so that `GET /api/stories/stream` is not swallowed by `:id = "stream"`.
+// ============================================================
+app.get('/api/stories/stream', authMiddleware, (req: any, res) => {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write(`event: connected\ndata: ${JSON.stringify({ user: req.user, role: req.role })}\n\n`);
+
+  // Heartbeat every 30s
+  const heartbeat = setInterval(() => {
+    res.write(`:heartbeat ${Date.now()}\n\n`);
+  }, 30000);
+
+  const listener = (event: StoryEvent) => {
+    res.write(`event: ${event.type}\nid: ${nanoid()}\ndata: ${JSON.stringify(event)}\n\n`);
+  };
+  eventBus.subscribe(listener);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    eventBus.off('story:event', listener);
+  });
+});
+
 // Story CRUD
 app.post('/api/stories', writeLimiter, asyncHandler(storyController.create));
 app.get('/api/stories', readLimiter, asyncHandler(storyController.list));
-app.get('/api/stories/export', readLimiter, asyncHandler(storyController.export));
+app.get('/api/stories/export', readLimiter, requireRole(['human']), asyncHandler(storyController.export));
 app.get('/api/stories/:id', asyncHandler(storyController.getById));
 app.put('/api/stories/:id', requireRole(['human']), writeLimiter, asyncHandler(storyController.update));
 app.post('/api/stories/:id/review', requireRole(['human']), writeLimiter, asyncHandler(storyController.review));
@@ -230,8 +262,10 @@ app.post('/api/projects', requireRole(['human']), writeLimiter, asyncHandler(pro
 app.put('/api/projects/:id', requireRole(['human']), writeLimiter, asyncHandler(projectController.update));
 app.delete('/api/projects/:id', requireRole(['human']), writeLimiter, asyncHandler(projectController.archive));
 
-// Tags
-app.get('/api/tags', async (req, res) => { res.json(await storyService.listTags()); });
+// Tags (requires auth, added to /api mount above is not applied; use explicit middleware)
+app.get('/api/tags', authMiddleware, readLimiter, asyncHandler(async (req, res) => {
+  res.json(await storyService.listTags());
+}));
 
 // Notifications
 app.get('/api/notifications', asyncHandler(notificationController.list));
@@ -257,36 +291,11 @@ app.get('/api/executions/:id', readLimiter, asyncHandler(executionController.get
 app.get('/api/reports/overview', readLimiter, asyncHandler(reportController.getOverview));
 
 // ============================================================
-// Epic 4.1: SSE story stream
-// ============================================================
-app.get('/api/stories/stream', authMiddleware, (req: any, res) => {
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache',
-    Connection: 'keep-alive',
-    'X-Accel-Buffering': 'no',
-  });
-  res.write(`event: connected\ndata: ${JSON.stringify({ user: req.user, role: req.role })}\n\n`);
-
-  // Heartbeat every 30s
-  const heartbeat = setInterval(() => {
-    res.write(`:heartbeat ${Date.now()}\n\n`);
-  }, 30000);
-
-  const listener = (event: StoryEvent) => {
-    res.write(`event: ${event.type}\nid: ${nanoid()}\ndata: ${JSON.stringify(event)}\n\n`);
-  };
-  eventBus.subscribe(listener);
-
-  req.on('close', () => {
-    clearInterval(heartbeat);
-    eventBus.off('story:event', listener);
-  });
-});
-
-// ============================================================
 // Epic 4.2: Cron — SLA notifications (every 5 min)
+// The notification recipient is configurable via ABM_SLA_NOTIFY_USER env,
+// defaulting to 'admin-developer' for backward compatibility.
 // ============================================================
+const SLA_NOTIFY_USER = process.env.ABM_SLA_NOTIFY_USER || 'admin-developer';
 cron.schedule('*/5 * * * *', async () => {
   try {
     const { stories } = await storyService.listStories({ status: 'PENDING_REVIEW', pageSize: 1000 });
@@ -295,14 +304,14 @@ cron.schedule('*/5 * * * *', async () => {
       const ageMin = (now - new Date(story.createdAt).getTime()) / 60000;
       if (story.priority === 'P0' && ageMin > 15) {
         await storyRepo.createNotification({
-          userId: 'admin-developer', type: 'P0_SLA',
+          userId: SLA_NOTIFY_USER, type: 'P0_SLA',
           title: `P0 需求待审批超时: STORY-${story.id}`,
           body: `P0 需求「${story.title}」已等待 ${Math.round(ageMin)} 分钟，请立即审批。`,
           payload: { storyId: story.id, ageMinutes: Math.round(ageMin) },
         });
       } else if (ageMin > 60) {
         await storyRepo.createNotification({
-          userId: 'admin-developer', type: 'PENDING_REVIEW_SLA',
+          userId: SLA_NOTIFY_USER, type: 'PENDING_REVIEW_SLA',
           title: `需求待审批超时: STORY-${story.id}`,
           body: `需求「${story.title}」已等待 ${Math.round(ageMin)} 分钟。`,
           payload: { storyId: story.id, ageMinutes: Math.round(ageMin) },
@@ -310,7 +319,7 @@ cron.schedule('*/5 * * * *', async () => {
       }
     }
   } catch (err) {
-    console.error(JSON.stringify({ level: 'error', msg: 'Cron SLA check failed', error: (err as Error).message }));
+    logger.error('Cron SLA check failed', { error: (err as Error).message });
   }
 });
 
@@ -349,17 +358,16 @@ if (fs.existsSync(path.join(publicDir, 'index.html'))) {
     res.sendFile(path.join(publicDir, 'index.html'));
   });
 
-  console.log(`Serving frontend from ${publicDir}`);
+  logger.info(`Serving frontend from ${publicDir}`);
 } else {
-  console.log('No built frontend found in ../public — API-only mode.');
-  console.log('Run "npm run build --prefix frontend" to build the dashboard.');
+  logger.info('No built frontend found in ../public — API-only mode.');
+  logger.info('Run "npm run build --prefix frontend" to build the dashboard.');
 }
 
 app.listen(port, () => {
-  console.log(`===============================================`);
-  console.log(` ABM Backend running on port: ${port}`);
-  console.log(` REST APIs: http://localhost:${port}/api`);
-  console.log(` MCP SSE: http://localhost:${port}/api/mcp/sse`);
-  console.log(` Metrics: http://localhost:${port}/metrics`);
-  console.log(`===============================================`);
+  logger.info(`ABM Backend running on port: ${port}`, {
+    restApi: `http://localhost:${port}/api`,
+    mcpSse: `http://localhost:${port}/api/mcp/sse`,
+    metrics: `http://localhost:${port}/metrics`,
+  });
 });

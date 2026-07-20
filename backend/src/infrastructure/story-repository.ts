@@ -5,18 +5,34 @@ import {
 } from '../domain/story';
 import { prisma } from './db';
 import { clearCachePattern } from './redis';
-import { NotFoundError, ConflictError } from '../domain/errors';
+import { NotFoundError, ConflictError, ValidationError } from '../domain/errors';
 
 export class StoryRepository implements IStoryRepository {
   private cacheKeyPattern = 'stories:*';
   private sprintCachePattern = 'sprints:*';
   private projectCachePattern = 'projects:*';
 
+  /** Invalidate story-related caches (list + detail). */
+  private async invalidateStoryCache() {
+    await clearCachePattern(this.cacheKeyPattern);
+  }
+
+  /** Invalidate sprint caches only. */
+  private async invalidateSprintCache() {
+    await clearCachePattern(this.sprintCachePattern);
+  }
+
+  /** Invalidate project caches only. */
+  private async invalidateProjectCache() {
+    await clearCachePattern(this.projectCachePattern);
+  }
+
+  /** Invalidate all caches (used when cross-entity changes occur). */
   private async invalidateCache() {
     await Promise.all([
-      clearCachePattern(this.cacheKeyPattern),
-      clearCachePattern(this.sprintCachePattern),
-      clearCachePattern(this.projectCachePattern),
+      this.invalidateStoryCache(),
+      this.invalidateSprintCache(),
+      this.invalidateProjectCache(),
     ]);
   }
 
@@ -37,6 +53,7 @@ export class StoryRepository implements IStoryRepository {
           createdBy: story.createdBy,
           status: 'PENDING_REVIEW',
         },
+        include: { tags: { include: { tag: true } }, project: true },
       });
 
       await tx.storyHistory.create({
@@ -52,8 +69,8 @@ export class StoryRepository implements IStoryRepository {
       return dbStory;
     });
 
-    await this.invalidateCache();
-    return this.mapToDomain(await prisma.story.findUnique({ where: { id: created.id }, include: { tags: { include: { tag: true } }, project: true } }));
+    await this.invalidateStoryCache();
+    return this.mapToDomain(created);
   }
 
   async getStoryById(id: number): Promise<Story | null> {
@@ -154,12 +171,69 @@ export class StoryRepository implements IStoryRepository {
       return dbStory;
     });
 
-    await this.invalidateCache();
+    await this.invalidateStoryCache();
     const result = await prisma.story.findUnique({
       where: { id: updated.id },
       include: { tags: { include: { tag: true } }, project: true },
     });
     return this.mapToDomain(result!);
+  }
+
+  async bulkReview(reviews: {
+    id: number;
+    approve: boolean;
+    reviewedBy: string;
+    comment?: string;
+    audit?: { sourceIp?: string; userAgent?: string; tokenSub?: string };
+  }[]): Promise<{ success: number[]; failed: { id: number; error: string }[] }> {
+    const success: number[] = [];
+    const failed: { id: number; error: string }[] = [];
+
+    await prisma.$transaction(async (tx) => {
+      for (const review of reviews) {
+        try {
+          const story = await tx.story.findUnique({ where: { id: review.id } });
+          if (!story) {
+            failed.push({ id: review.id, error: `Story with ID ${review.id} not found` });
+            continue;
+          }
+          if (story.status !== 'PENDING_REVIEW') {
+            failed.push({ id: review.id, error: `Story ${review.id} is not in PENDING_REVIEW status (current: ${story.status})` });
+            continue;
+          }
+
+          const targetStatus = review.approve ? 'APPROVED' : 'REJECTED';
+          const action = review.approve ? 'REVIEW_APPROVED' : 'REVIEW_REJECTED';
+
+          await tx.story.update({
+            where: { id: review.id },
+            data: { status: targetStatus, reviewedBy: review.reviewedBy, reviewComment: review.comment || null },
+          });
+
+          await tx.storyHistory.create({
+            data: {
+              storyId: review.id,
+              action,
+              fromStatus: 'PENDING_REVIEW',
+              toStatus: targetStatus,
+              changedBy: review.reviewedBy,
+              changes: JSON.stringify({ status: { from: 'PENDING_REVIEW', to: targetStatus } }),
+              comment: review.comment || null,
+              sourceIp: review.audit?.sourceIp || null,
+              userAgent: review.audit?.userAgent || null,
+              tokenSub: review.audit?.tokenSub || null,
+            },
+          });
+
+          success.push(review.id);
+        } catch (err: any) {
+          failed.push({ id: review.id, error: err.message });
+        }
+      }
+    });
+
+    await this.invalidateStoryCache();
+    return { success, failed };
   }
 
   async addHistory(history: Omit<StoryHistory, 'id' | 'createdAt'>): Promise<StoryHistory> {
@@ -220,9 +294,10 @@ export class StoryRepository implements IStoryRepository {
         startDate: new Date(data.startDate),
         endDate: new Date(data.endDate),
         status: data.status || 'PLANNED',
+        projectId: data.projectId || null,
       },
     });
-    await this.invalidateCache();
+    await this.invalidateSprintCache();
     return this.mapSprintToDomain(s);
   }
 
@@ -241,7 +316,7 @@ export class StoryRepository implements IStoryRepository {
     if (updateData.startDate) updateData.startDate = new Date(updateData.startDate);
     if (updateData.endDate) updateData.endDate = new Date(updateData.endDate);
     const s = await prisma.sprint.update({ where: { id }, data: updateData });
-    await this.invalidateCache();
+    await this.invalidateSprintCache();
     return this.mapSprintToDomain(s);
   }
 
@@ -256,14 +331,14 @@ export class StoryRepository implements IStoryRepository {
       create: { storyId, tagId },
       update: {},
     });
-    await this.invalidateCache();
+    await this.invalidateStoryCache();
   }
 
   async detachTag(storyId: number, tagId: number): Promise<void> {
     await prisma.storyTag.delete({
       where: { storyId_tagId: { storyId, tagId } },
     });
-    await this.invalidateCache();
+    await this.invalidateStoryCache();
   }
 
   // ---- Criteria ----
@@ -294,7 +369,7 @@ export class StoryRepository implements IStoryRepository {
       data: { acceptanceCriteria: JSON.stringify(criteria) },
       include: { tags: { include: { tag: true } }, project: true },
     });
-    await this.invalidateCache();
+    await this.invalidateStoryCache();
     return this.mapToDomain(updated);
   }
 
@@ -445,7 +520,7 @@ export class StoryRepository implements IStoryRepository {
           createdBy: data.createdBy,
         },
       });
-      await this.invalidateCache();
+      await this.invalidateProjectCache();
       return this.mapProjectToDomain(created);
     } catch (err: any) {
       if (err.code === 'P2002') {
@@ -481,7 +556,7 @@ export class StoryRepository implements IStoryRepository {
       where: { id },
       data: updateData,
     });
-    await this.invalidateCache();
+    await this.invalidateProjectCache();
     return this.mapProjectToDomain(updated);
   }
 
@@ -491,9 +566,6 @@ export class StoryRepository implements IStoryRepository {
       where: { id },
       data: { status: 'ARCHIVED' },
     });
-    await this.invalidateCache();
+    await this.invalidateProjectCache();
   }
 }
-
-// ValidationError imported here to avoid circular deps in toggleCriterion
-import { ValidationError } from '../domain/errors';

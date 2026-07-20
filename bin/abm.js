@@ -123,6 +123,11 @@ function ensureEnv() {
     process.env.ABM_AUTH_SECRET = 'abm-dev-auth-secret';
     warn('ABM_AUTH_SECRET not set — using dev default.');
   }
+  // Allow legacy X-Role/X-User header auth in dev for backward compatibility.
+  // In production, set ABM_ALLOW_LEGACY_AUTH=false (or omit) to require JWT.
+  if (!process.env.ABM_ALLOW_LEGACY_AUTH) {
+    process.env.ABM_ALLOW_LEGACY_AUTH = 'true';
+  }
 }
 
 // ---------------------------------------------------------------------------

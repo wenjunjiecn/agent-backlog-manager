@@ -9,6 +9,8 @@
  * current single-node deployment model does not require it.
  */
 
+import { logger } from './logger';
+
 interface CacheEntry {
   value: string;
   expiry: number; // epoch ms
@@ -82,7 +84,7 @@ export const getCached = async <T>(key: string): Promise<T | null> => {
     const data = await memoryCache.get(key);
     return data ? JSON.parse(data) : null;
   } catch (err) {
-    console.error(`Failed to get cache for key ${key}:`, err);
+    logger.error('Cache get failed', { key, error: (err as Error).message });
     return null;
   }
 };
@@ -92,7 +94,7 @@ export const setCached = async (key: string, value: any, ttlSeconds = 300): Prom
     const data = JSON.stringify(value);
     await memoryCache.setex(key, ttlSeconds, data);
   } catch (err) {
-    console.error(`Failed to set cache for key ${key}:`, err);
+    logger.error('Cache set failed', { key, error: (err as Error).message });
   }
 };
 
@@ -103,6 +105,6 @@ export const clearCachePattern = async (pattern: string): Promise<void> => {
       await memoryCache.del(...keys);
     }
   } catch (err) {
-    console.error(`Failed to clear cache pattern ${pattern}:`, err);
+    logger.error('Cache clear pattern failed', { pattern, error: (err as Error).message });
   }
 };

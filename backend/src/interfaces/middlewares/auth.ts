@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { tokenService } from '../../infrastructure/auth-service';
 import { Role } from '../../domain/auth';
+import { logger } from '../../infrastructure/logger';
 
 export interface AuthenticatedRequest extends Omit<Request, 'user'> {
   role?: Role;
@@ -38,11 +39,15 @@ export const authMiddleware = (req: Request, res: Response, next: NextFunction) 
   const role = r.header('X-Role') as Role | undefined;
   const user = r.header('X-User');
 
-  if (role && user) {
+  // Legacy X-Role/X-User header auth — DISABLED by default for security.
+  // Set ABM_ALLOW_LEGACY_AUTH=true to re-enable (e.g. for local dev).
+  const allowLegacy = process.env.ABM_ALLOW_LEGACY_AUTH === 'true';
+
+  if (allowLegacy && role && user) {
     if (role !== 'human' && role !== 'agent') {
       return res.status(403).json({ error: 'Forbidden', code: 'INVALID_ROLE', message: 'Invalid X-Role. Must be "human" or "agent".' });
     }
-    console.warn(`[DEPRECATED] Legacy X-Role/X-User auth from ${r.sourceIp}. Migrate to JWT.`);
+    logger.warn('Legacy X-Role/X-User auth used (deprecated)', { ip: r.sourceIp });
     r.role = role;
     r.user = user;
     return next();
@@ -78,12 +83,11 @@ export const auditLogger = (req: Request, res: Response, next: NextFunction) => 
   const r = req as AuthenticatedRequest;
   const start = Date.now();
   res.on('finish', () => {
-    console.log(JSON.stringify({
-      level: 'info', msg: 'AUDIT', timestamp: new Date().toISOString(),
+    logger.info('AUDIT', {
       user: r.user, role: r.role, tokenSub: r.tokenSub,
       method: r.method, url: r.originalUrl, status: res.statusCode,
       duration: Date.now() - start, ip: r.sourceIp, ua: r.userAgent,
-    }));
+    });
   });
   next();
 };

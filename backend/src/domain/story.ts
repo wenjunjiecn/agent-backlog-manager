@@ -168,6 +168,13 @@ export interface IStoryRepository {
     comment?: string,
     audit?: { sourceIp?: string; userAgent?: string; tokenSub?: string }
   ): Promise<Story>;
+  bulkReview(reviews: {
+    id: number;
+    approve: boolean;
+    reviewedBy: string;
+    comment?: string;
+    audit?: { sourceIp?: string; userAgent?: string; tokenSub?: string };
+  }[]): Promise<{ success: number[]; failed: { id: number; error: string }[] }>;
   addHistory(history: Omit<StoryHistory, 'id' | 'createdAt'>): Promise<StoryHistory>;
   getHistory(storyId: number): Promise<StoryHistory[]>;
   addExecutionLog(log: Omit<ExecutionLog, 'id' | 'createdAt'>): Promise<ExecutionLog>;

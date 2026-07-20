@@ -1,7 +1,8 @@
 // ============================================================
 // Epic S3: ReportService — 报表中心聚合查询
+// Uses IAnalyticsRepository for data access (DDD compliance).
 // ============================================================
-import { prisma } from '../infrastructure/db';
+import { IAnalyticsRepository } from '../domain/analytics';
 
 // 吞吐量数据点
 export interface ThroughputPoint {
@@ -52,6 +53,8 @@ export interface ReportOverview {
 }
 
 export class ReportService {
+  constructor(private analytics: IAnalyticsRepository) {}
+
   /**
    * S3.1: 报表中心首页概览
    */
@@ -62,7 +65,7 @@ export class ReportService {
 
     // 并行查询所有数据
     const [
-      stories,
+      totalStories,
       statusCounts,
       typeCounts,
       priorityCounts,
@@ -70,21 +73,13 @@ export class ReportService {
       approvalStats,
       recentStories,
     ] = await Promise.all([
-      prisma.story.count(),
-      prisma.story.groupBy({ by: ['status'], _count: true }),
-      prisma.story.groupBy({ by: ['type'], _count: true }),
-      prisma.story.groupBy({ by: ['priority'], _count: true }),
-      prisma.executionLog.groupBy({ by: ['status'], _count: true }),
-      prisma.storyHistory.groupBy({
-        by: ['action'],
-        _count: true,
-        where: { action: { in: ['REVIEW_APPROVED', 'REVIEW_REJECTED'] } },
-      }),
-      prisma.story.findMany({
-        where: { createdAt: { gte: since } },
-        select: { id: true, status: true, priority: true, createdAt: true },
-        orderBy: { createdAt: 'asc' },
-      }),
+      this.analytics.countStories(),
+      this.analytics.groupStoriesByStatus(),
+      this.analytics.groupStoriesByType(),
+      this.analytics.groupStoriesByPriority(),
+      this.analytics.groupExecutionLogsByStatus(),
+      this.analytics.groupReviewHistories(since),
+      this.analytics.findRecentStories(since),
     ]);
 
     // 计算吞吐量趋势
@@ -114,8 +109,8 @@ export class ReportService {
     let totalExec = 0;
     let successExec = 0;
     for (const e of executionStats) {
-      totalExec += e._count;
-      if (e.status === 'SUCCESS') successExec = e._count;
+      totalExec += e.count;
+      if (e.key === 'SUCCESS') successExec = e.count;
     }
     const executionSuccessRate = totalExec > 0 ? Math.round((successExec / totalExec) * 1000) / 10 : 0;
 
@@ -123,30 +118,30 @@ export class ReportService {
     let totalReviews = 0;
     let approved = 0;
     for (const a of approvalStats) {
-      totalReviews += a._count;
-      if (a.action === 'REVIEW_APPROVED') approved = a._count;
+      totalReviews += a.count;
+      if (a.key === 'REVIEW_APPROVED') approved = a.count;
     }
     const approvalRate = totalReviews > 0 ? Math.round((approved / totalReviews) * 1000) / 10 : 0;
 
     // 计算 Backlog 健康分
-    const pendingCount = statusCounts.find((s) => s.status === 'PENDING_REVIEW')?._count || 0;
-    const p0Count = priorityCounts.find((p) => p.priority === 'P0')?._count || 0;
-    const blockedCount = statusCounts.find((s) => s.status === 'BLOCKED')?._count || 0;
+    const pendingCount = statusCounts.find((s) => s.key === 'PENDING_REVIEW')?.count || 0;
+    const p0Count = priorityCounts.find((p) => p.key === 'P0')?.count || 0;
+    const blockedCount = statusCounts.find((s) => s.key === 'BLOCKED')?.count || 0;
     const staleCount = recentStories.filter((s) => {
       const ageDays = (Date.now() - new Date(s.createdAt).getTime()) / 86400000;
       return s.status === 'PENDING_REVIEW' && ageDays > 7;
     }).length;
 
-    const pendingRatio = stories > 0 ? pendingCount / stories : 0;
+    const pendingRatio = totalStories > 0 ? pendingCount / totalStories : 0;
     const score = Math.max(0, Math.round(100 - pendingRatio * 30 - staleCount * 5 - p0Count * 3 - blockedCount * 2));
 
     return {
       throughput,
-      statusDist: statusCounts.map((s) => ({ status: s.status, count: s._count })),
-      typeDist: typeCounts.map((t) => ({ type: t.type, count: t._count })),
-      priorityDist: priorityCounts.map((p) => ({ priority: p.priority, count: p._count })),
+      statusDist: statusCounts.map((s) => ({ status: s.key, count: s.count })),
+      typeDist: typeCounts.map((t) => ({ type: t.key, count: t.count })),
+      priorityDist: priorityCounts.map((p) => ({ priority: p.key, count: p.count })),
       health: { score, pendingRatio: Math.round(pendingRatio * 1000) / 10, staleCount, p0Count, blockedCount },
-      totalStories: stories,
+      totalStories,
       totalExecutions: totalExec,
       executionSuccessRate,
       approvalRate,

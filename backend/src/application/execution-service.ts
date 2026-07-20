@@ -1,7 +1,8 @@
 // ============================================================
 // Epic S2: ExecutionService — 执行日志中心聚合查询
+// Uses IAnalyticsRepository for data access (DDD compliance).
 // ============================================================
-import { prisma } from '../infrastructure/db';
+import { IAnalyticsRepository, ExecutionLogRow } from '../domain/analytics';
 
 // 执行日志列表项(带 Story 关联信息)
 export interface ExecutionLogItem {
@@ -50,7 +51,29 @@ function extractSummary(logs: string): string {
   return trimmed.slice(0, 200) + '...';
 }
 
+function mapRowToItem(log: ExecutionLogRow): ExecutionLogItem {
+  let parsedOutput: any = null;
+  if (log.outputData) {
+    try { parsedOutput = JSON.parse(log.outputData); } catch { parsedOutput = null; }
+  }
+  return {
+    id: log.id,
+    storyId: log.storyId,
+    storyTitle: log.storyTitle || `STORY-${log.storyId}`,
+    storyPriority: log.storyPriority || 'P2',
+    storyType: log.storyType || 'feature',
+    agentId: log.agentId,
+    status: log.status,
+    logs: log.logs,
+    logSummary: extractSummary(log.logs),
+    outputData: parsedOutput,
+    createdAt: new Date(log.createdAt).toISOString(),
+  };
+}
+
 export class ExecutionService {
+  constructor(private analytics: IAnalyticsRepository) {}
+
   /**
    * S2.1: 查询全局执行日志(带过滤与分页)
    */
@@ -65,7 +88,6 @@ export class ExecutionService {
   }): Promise<{ items: ExecutionLogItem[]; stats: ExecutionStats }> {
     const page = filters.page || 1;
     const pageSize = Math.min(filters.pageSize || 100, 200);
-    const skip = (page - 1) * pageSize;
 
     // 计算时间范围
     const now = new Date();
@@ -76,65 +98,18 @@ export class ExecutionService {
     else if (range === '7d') since = new Date(now.getTime() - 7 * 86400000);
     else if (range === '30d') since = new Date(now.getTime() - 30 * 86400000);
 
-    // 构建 where 条件
-    const where: any = {};
-    if (since) where.createdAt = { gte: since };
-    if (filters.agentId) where.agentId = filters.agentId;
-    if (filters.status) where.status = filters.status;
-    if (filters.storyType || filters.storyPriority) {
-      where.story = {};
-      if (filters.storyType) where.story.type = filters.storyType;
-      if (filters.storyPriority) where.story.priority = filters.storyPriority;
-    }
+    const { rows, total, successCount, failedCount, runningCount, failedCount1h, total1h } =
+      await this.analytics.findExecutionLogs({
+        since,
+        agentId: filters.agentId,
+        status: filters.status,
+        storyType: filters.storyType,
+        storyPriority: filters.storyPriority,
+        page,
+        pageSize,
+      });
 
-    // 并行查询: 分页日志 + 统计
-    const [dbLogs, total, successCount, failedCount, runningCount, failedCount1h, total1h] = await Promise.all([
-      prisma.executionLog.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: pageSize,
-        include: {
-          story: { select: { id: true, title: true, priority: true, type: true } },
-        },
-      }),
-      prisma.executionLog.count({ where }),
-      prisma.executionLog.count({ where: { ...where, status: 'SUCCESS' } }),
-      prisma.executionLog.count({ where: { ...where, status: 'FAILED' } }),
-      prisma.executionLog.count({ where: { ...where, status: 'RUNNING' } }),
-      prisma.executionLog.count({
-        where: {
-          status: 'FAILED',
-          createdAt: { gte: new Date(now.getTime() - 3600000) },
-        },
-      }),
-      prisma.executionLog.count({
-        where: {
-          createdAt: { gte: new Date(now.getTime() - 3600000) },
-        },
-      }),
-    ]);
-
-    // 映射结果
-    const items: ExecutionLogItem[] = dbLogs.map((log) => {
-      let parsedOutput: any = null;
-      if (log.outputData) {
-        try { parsedOutput = JSON.parse(log.outputData); } catch { parsedOutput = null; }
-      }
-      return {
-        id: log.id,
-        storyId: log.storyId,
-        storyTitle: log.story?.title || `STORY-${log.storyId}`,
-        storyPriority: log.story?.priority || 'P2',
-        storyType: log.story?.type || 'feature',
-        agentId: log.agentId,
-        status: log.status,
-        logs: log.logs,
-        logSummary: extractSummary(log.logs),
-        outputData: parsedOutput,
-        createdAt: log.createdAt.toISOString(),
-      };
-    });
+    const items = rows.map(mapRowToItem);
 
     const successRate = total > 0 ? Math.round((successCount / total) * 1000) / 10 : 0;
     const failedRate1h = total1h > 0 ? Math.round((failedCount1h / total1h) * 1000) / 10 : 0;
@@ -152,32 +127,9 @@ export class ExecutionService {
    * S2.3: 查询单条执行日志详情
    */
   async getExecutionLogDetail(id: number): Promise<ExecutionLogItem | null> {
-    const log = await prisma.executionLog.findUnique({
-      where: { id },
-      include: {
-        story: { select: { id: true, title: true, priority: true, type: true, status: true } },
-      },
-    });
+    const log = await this.analytics.findExecutionLogById(id);
     if (!log) return null;
-
-    let parsedOutput: any = null;
-    if (log.outputData) {
-      try { parsedOutput = JSON.parse(log.outputData); } catch { parsedOutput = null; }
-    }
-
-    return {
-      id: log.id,
-      storyId: log.storyId,
-      storyTitle: log.story?.title || `STORY-${log.storyId}`,
-      storyPriority: log.story?.priority || 'P2',
-      storyType: log.story?.type || 'feature',
-      agentId: log.agentId,
-      status: log.status,
-      logs: log.logs,
-      logSummary: extractSummary(log.logs),
-      outputData: parsedOutput,
-      createdAt: log.createdAt.toISOString(),
-    };
+    return mapRowToItem(log);
   }
 
   /**
@@ -187,16 +139,7 @@ export class ExecutionService {
     const since = new Date();
     since.setDate(since.getDate() - days);
 
-    const logs = await prisma.executionLog.findMany({
-      where: { createdAt: { gte: since } },
-      select: {
-        agentId: true,
-        status: true,
-        createdAt: true,
-        logs: true,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    const logs = await this.analytics.findAgentAggregations(since);
 
     // 按 agentId 分组聚合
     const agentMap = new Map<string, {

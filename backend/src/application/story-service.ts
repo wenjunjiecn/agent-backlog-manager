@@ -1,7 +1,7 @@
 import {
   Story, StoryHistory, ExecutionLog, IStoryRepository,
   StoryType, StoryPriority, StoryStatus, ExecutionStatus, Project,
-  isTransitionAllowed,
+  isTransitionAllowed, ALLOWED_TRANSITIONS,
 } from '../domain/story';
 import { getCached, setCached } from '../infrastructure/redis';
 import { eventBus } from '../domain/events';
@@ -66,6 +66,27 @@ export class StoryService {
     const story = await this.repo.getStoryById(id);
     if (!story) throw new NotFoundError(`Story with ID ${id} not found`);
     return this.repo.getHistory(id);
+  }
+
+  /**
+   * Add a standalone comment to a story's audit history.
+   * Used by the MCP `add_comment` tool — does not modify any story fields.
+   */
+  async addComment(storyId: number, comment: string, changedBy: string, audit?: AuditContext): Promise<StoryHistory> {
+    const story = await this.repo.getStoryById(storyId);
+    if (!story) throw new NotFoundError(`Story with ID ${storyId} not found`);
+    return this.repo.addHistory({
+      storyId,
+      action: 'COMMENTED',
+      fromStatus: story.status,
+      toStatus: story.status,
+      changedBy,
+      changes: null,
+      comment,
+      sourceIp: audit?.sourceIp || null,
+      userAgent: audit?.userAgent || null,
+      tokenSub: audit?.tokenSub || null,
+    });
   }
 
   async listStories(filters: {
@@ -152,7 +173,7 @@ export class StoryService {
 
     // Explicit state machine (Epic 3.1)
     if (!isTransitionAllowed(story.status, status)) {
-      throw new ConflictError(`Invalid status transition: ${story.status} → ${status}. Allowed: [${(story.status && (await import('../domain/story')).ALLOWED_TRANSITIONS[story.status]?.join(', ')) || 'none'}]`);
+      throw new ConflictError(`Invalid status transition: ${story.status} → ${status}. Allowed: [${ALLOWED_TRANSITIONS[story.status]?.join(', ') || 'none'}]`);
     }
 
     const changes = { status: { from: story.status, to: status } };
@@ -201,19 +222,15 @@ export class StoryService {
     return log;
   }
 
-  // Epic 3.4: Batch review
+  // Epic 3.4: Batch review (single transaction)
   async bulkReview(ids: number[], approve: boolean, reviewedBy: string, comment?: string, audit?: AuditContext): Promise<{ success: number[]; failed: { id: number; error: string }[] }> {
-    const success: number[] = [];
-    const failed: { id: number; error: string }[] = [];
-    for (const id of ids.slice(0, 50)) {
-      try {
-        await this.reviewStory(id, approve, reviewedBy, comment, audit);
-        success.push(id);
-      } catch (err: any) {
-        failed.push({ id, error: err.message });
-      }
+    const reviews = ids.slice(0, 50).map((id) => ({ id, approve, reviewedBy, comment, audit }));
+    const result = await this.repo.bulkReview(reviews);
+    // Emit events for successful reviews
+    for (const id of result.success) {
+      eventBus.emitStory({ type: 'story.reviewed', storyId: id, payload: { id, approved: approve }, timestamp: new Date().toISOString() });
     }
-    return { success, failed };
+    return result;
   }
 
   // Epic 2.4: Toggle criterion

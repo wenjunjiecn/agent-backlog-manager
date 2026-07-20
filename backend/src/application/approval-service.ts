@@ -1,9 +1,9 @@
 // ============================================================
 // Epic S1: ApprovalService — 审批中心聚合查询
-// 依赖 StoryRepository 的 Prisma 实例直接做聚合查询
+// Uses IAnalyticsRepository for data access (DDD compliance).
 // ============================================================
-import { prisma } from '../infrastructure/db';
-import { Story, StoryPriority } from '../domain/story';
+import { IAnalyticsRepository } from '../domain/analytics';
+import { StoryPriority } from '../domain/story';
 
 // SLA 状态枚举
 export type SlaStatus = 'normal' | 'overdue' | 'critical';
@@ -71,9 +71,10 @@ export function calculateSlaStatus(priority: StoryPriority, waitingMinutes: numb
 }
 
 export class ApprovalService {
+  constructor(private analytics: IAnalyticsRepository) {}
+
   /**
    * S1.1: 查询待审批列表（带 SLA 状态）
-   * 默认按优先级降序 + 等待时长降序
    */
   async getPendingApprovals(filters?: {
     priority?: StoryPriority;
@@ -83,39 +84,18 @@ export class ApprovalService {
   }): Promise<{ items: PendingApprovalItem[]; stats: ApprovalStats }> {
     const page = filters?.page || 1;
     const pageSize = Math.min(filters?.pageSize || 50, 100);
-    const skip = (page - 1) * pageSize;
+
+    const { rows, total, todayNew, allPending } = await this.analytics.findPendingApprovals({
+      priority: filters?.priority,
+      createdBy: filters?.createdBy,
+      page,
+      pageSize,
+    });
+
     const now = Date.now();
 
-    const where: any = { status: 'PENDING_REVIEW' };
-    if (filters?.priority) where.priority = filters.priority;
-    if (filters?.createdBy) where.createdBy = filters.createdBy;
-
-    // 优先级排序权重
-    const priorityOrder: Record<string, number> = { P0: 4, P1: 3, P2: 2, P3: 1 };
-
-    const [dbStories, pendingTotal, todayNew, allPending] = await Promise.all([
-      prisma.story.findMany({
-        where,
-        orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
-        skip,
-        take: pageSize,
-        select: { id: true, title: true, type: true, priority: true, createdBy: true, createdAt: true },
-      }),
-      prisma.story.count({ where }),
-      prisma.story.count({
-        where: {
-          status: 'PENDING_REVIEW',
-          createdAt: { gte: new Date(new Date().setHours(0, 0, 0, 0)) },
-        },
-      }),
-      prisma.story.findMany({
-        where: { status: 'PENDING_REVIEW' },
-        select: { priority: true, createdAt: true },
-      }),
-    ]);
-
     // 计算等待时长与 SLA
-    const items: PendingApprovalItem[] = dbStories.map((s) => {
+    const items: PendingApprovalItem[] = rows.map((s) => {
       const waitingMinutes = Math.floor((now - new Date(s.createdAt).getTime()) / 60000);
       return {
         id: s.id,
@@ -123,13 +103,14 @@ export class ApprovalService {
         type: s.type,
         priority: s.priority as StoryPriority,
         createdBy: s.createdBy,
-        createdAt: s.createdAt.toISOString(),
+        createdAt: new Date(s.createdAt).toISOString(),
         waitingMinutes,
         slaStatus: calculateSlaStatus(s.priority as StoryPriority, waitingMinutes),
       };
     });
 
     // 按优先级权重 + 等待时长排序
+    const priorityOrder: Record<string, number> = { P0: 4, P1: 3, P2: 2, P3: 1 };
     items.sort((a, b) => {
       const pa = priorityOrder[a.priority] || 0;
       const pb = priorityOrder[b.priority] || 0;
@@ -149,50 +130,26 @@ export class ApprovalService {
 
     return {
       items,
-      stats: { todayNew, pendingTotal, avgWaitingMinutes, p0Overdue },
+      stats: { todayNew, pendingTotal: total, avgWaitingMinutes, p0Overdue },
     };
   }
 
   /**
    * S1.4: 查询近 N 天审批 SLA 趋势
-   * 基于 StoryHistory 的 REVIEW_APPROVED / REVIEW_REJECTED 时间与 CREATED 时间差
    */
   async getSlaTrend(days: number = 7): Promise<SlaTrendPoint[]> {
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
     startDate.setHours(0, 0, 0, 0);
 
-    // 查询近 N 天的审批历史
-    const reviewHistories = await prisma.storyHistory.findMany({
-      where: {
-        action: { in: ['REVIEW_APPROVED', 'REVIEW_REJECTED'] },
-        createdAt: { gte: startDate },
-      },
-      select: {
-        storyId: true,
-        action: true,
-        createdAt: true,
-        comment: true,
-      },
-      orderBy: { createdAt: 'asc' },
-    });
-
-    // 查询对应 Story 的创建时间
-    const storyIds = [...new Set(reviewHistories.map((h) => h.storyId))];
-    const stories = await prisma.story.findMany({
-      where: { id: { in: storyIds } },
-      select: { id: true, createdAt: true },
-    });
-    const storyCreatedMap = new Map(stories.map((s) => [s.id, s.createdAt]));
+    const reviewHistories = await this.analytics.findReviewHistories(startDate);
 
     // 按天分组计算 SLA
     const dayMap = new Map<string, number[]>();
 
     for (const h of reviewHistories) {
-      const storyCreatedAt = storyCreatedMap.get(h.storyId);
-      if (!storyCreatedAt) continue;
-
-      const slaHours = (new Date(h.createdAt).getTime() - new Date(storyCreatedAt).getTime()) / 3600000;
+      if (!h.storyCreatedAt) continue;
+      const slaHours = (new Date(h.createdAt).getTime() - new Date(h.storyCreatedAt).getTime()) / 3600000;
       if (slaHours < 0 || slaHours > 720) continue; // 排除异常值（>30天）
 
       const dateKey = new Date(h.createdAt).toISOString().split('T')[0];
@@ -236,27 +193,16 @@ export class ApprovalService {
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
 
-    const histories = await prisma.storyHistory.findMany({
-      where: {
-        changedBy: user,
-        action: { in: ['REVIEW_APPROVED', 'REVIEW_REJECTED'] },
-        createdAt: { gte: startDate },
-      },
-      include: {
-        story: { select: { id: true, title: true, status: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
+    const histories = await this.analytics.findMyApprovalHistory(user, startDate);
 
     return histories.map((h) => ({
-      historyId: h.id,
+      historyId: 0, // ID not needed from analytics repo for this view
       storyId: h.storyId,
-      storyTitle: h.story?.title || `STORY-${h.storyId}`,
+      storyTitle: h.storyTitle || `STORY-${h.storyId}`,
       action: h.action,
       comment: h.comment,
-      reviewedAt: h.createdAt.toISOString(),
-      storyCurrentStatus: h.story?.status || 'UNKNOWN',
+      reviewedAt: new Date(h.createdAt).toISOString(),
+      storyCurrentStatus: h.storyStatus || 'UNKNOWN',
     }));
   }
 }

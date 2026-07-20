@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from './auth';
 import { DomainError } from '../../domain/errors';
+import { logger } from '../../infrastructure/logger';
 
 type AsyncRouteHandler = (req: AuthenticatedRequest, res: Response, next: NextFunction) => Promise<unknown>;
 
@@ -15,6 +16,6 @@ export const errorHandler = (err: unknown, _req: Request, res: Response, _next: 
     res.status(err.statusCode).json({ error: err.message, code: err.code });
     return;
   }
-  console.error('[UNHANDLED ERROR]', err);
+  logger.error('Unhandled error', { error: err instanceof Error ? err.message : String(err), stack: err instanceof Error ? err.stack : undefined });
   res.status(500).json({ error: 'An unexpected error occurred', code: 'INTERNAL_ERROR' });
 };
