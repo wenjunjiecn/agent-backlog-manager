@@ -22,6 +22,7 @@ import {
 
 interface DashboardProps {
   stories: Story[];
+  total: number; // P1: 使用后端 total 而非 stories.length,确保多页时统计准确
   onSelectStory: (id: number) => void;
 }
 
@@ -97,9 +98,8 @@ const StatCard: React.FC<StatCardProps> = ({ label, value, icon, accent, trend, 
   );
 };
 
-export const Dashboard: React.FC<DashboardProps> = ({ stories, onSelectStory }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ stories, total, onSelectStory }) => {
   const stats = React.useMemo(() => {
-    const total = stories.length;
     const pending = stories.filter((s) => s.status === 'PENDING_REVIEW').length;
     const approved = stories.filter((s) => s.status === 'APPROVED').length;
     const inProgress = stories.filter((s) => s.status === 'IN_PROGRESS').length;
@@ -111,7 +111,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, onSelectStory }) 
     stories.forEach((s) => { if (types[s.type] !== undefined) types[s.type]++; });
 
     return { total, pending, approved, inProgress, done, rejected, blocked, types };
-  }, [stories]);
+  }, [stories, total]);
 
   const recentStories = React.useMemo(() => [...stories].sort((a, b) => b.id - a.id).slice(0, 6), [stories]);
 
@@ -155,7 +155,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ stories, onSelectStory }) 
     ? Math.round(((stats.done + stats.approved + stats.inProgress) / stats.total) * 100)
     : 0;
 
-  if (stories.length === 0) {
+  if (stories.length === 0 && total === 0) {
     return (
       <Card className="animate-fade-in-up">
         <EmptyState

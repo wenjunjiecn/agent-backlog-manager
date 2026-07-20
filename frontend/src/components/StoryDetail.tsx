@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Story, StoryHistory, ExecutionLog, storyApi, StoryStatus } from '../api/client';
 import {
   X, Check, ArrowLeft, Clock, History, FileCode2, PlayCircle, Send,
@@ -21,6 +22,7 @@ interface StoryDetailProps {
 type TabKey = 'details' | 'history' | 'execution';
 
 export const StoryDetail: React.FC<StoryDetailProps> = ({ storyId, onClose, onRefreshList, currentRole, currentUser }) => {
+  const { t } = useTranslation();
   const [data, setData] = React.useState<{ story: Story; history: StoryHistory[]; executionLogs: ExecutionLog[] } | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
@@ -40,7 +42,7 @@ export const StoryDetail: React.FC<StoryDetailProps> = ({ storyId, onClose, onRe
       const details = await storyApi.getById(storyId);
       setData(details);
     } catch (err: any) {
-      setError(err.response?.data?.error || '获取详情失败');
+      setError(err.response?.data?.error || t('storyDetail.fetchFailed'));
     } finally { setLoading(false); }
   }, [storyId]);
 
@@ -49,18 +51,18 @@ export const StoryDetail: React.FC<StoryDetailProps> = ({ storyId, onClose, onRe
   const handleReview = async (approve: boolean) => {
     setConfirmDialog({
       open: true, variant: approve ? 'default' : 'danger',
-      title: approve ? '确认通过审核?' : '确认拒绝需求?',
-      desc: approve ? '该需求将被标记为已批准,开发 Agent 可开始执行。' : '该需求将被标记为已拒绝。',
+      title: approve ? t('storyDetail.approveConfirmTitle') : t('storyDetail.rejectConfirmTitle'),
+      desc: approve ? t('storyDetail.approveConfirmDesc') : t('storyDetail.rejectConfirmDesc'),
       action: async () => {
         setConfirmDialog((p) => ({ ...p, open: false }));
         setReviewSubmitting(true);
         try {
           await storyApi.review(storyId, approve, reviewComment);
-          toast.success(approve ? '已通过审核' : '已拒绝需求');
+          toast.success(approve ? t('toast.reviewApproved') : t('toast.reviewRejected'));
           setReviewComment('');
           await fetchDetails(); onRefreshList();
         } catch (err: any) {
-          toast.error(err.response?.data?.error || '审批操作失败');
+          toast.error(err.response?.data?.error || t('storyDetail.reviewFail'));
         } finally { setReviewSubmitting(false); }
       },
     });
@@ -70,10 +72,10 @@ export const StoryDetail: React.FC<StoryDetailProps> = ({ storyId, onClose, onRe
     setStatusSubmitting(true);
     try {
       await storyApi.updateStatus(storyId, targetStatus);
-      toast.success('状态已更新');
+      toast.success(t('toast.statusUpdated'));
       await fetchDetails(); onRefreshList();
     } catch (err: any) {
-      toast.error(err.response?.data?.error || '变更状态失败');
+      toast.error(err.response?.data?.error || t('storyDetail.statusChangeFail'));
     } finally { setStatusSubmitting(false); }
   };
 
@@ -91,11 +93,11 @@ export const StoryDetail: React.FC<StoryDetailProps> = ({ storyId, onClose, onRe
       });
       if (execStatus === 'SUCCESS') await storyApi.updateStatus(storyId, 'DONE');
       else await storyApi.updateStatus(storyId, 'APPROVED');
-      toast.success(execStatus === 'SUCCESS' ? '执行成功,需求已完成' : '执行失败,状态已回滚');
+      toast.success(execStatus === 'SUCCESS' ? t('toast.executionSuccess') : t('toast.executionFailed'));
       setExecLogs(''); setSimulatingExecution(false);
       await fetchDetails(); onRefreshList();
     } catch (err: any) {
-      toast.error(err.response?.data?.error || '登记运行日志失败');
+      toast.error(err.response?.data?.error || t('storyDetail.execLogFail'));
     } finally { setExecSubmitting(false); }
   };
 
@@ -105,7 +107,7 @@ export const StoryDetail: React.FC<StoryDetailProps> = ({ storyId, onClose, onRe
     setData((prev) => prev ? { ...prev, story: { ...prev.story, acceptanceCriteria: prev.story.acceptanceCriteria.map((c, i) => i === idx ? { ...c, checked: newChecked } : c) } } : prev);
     try {
       await storyApi.toggleCriterion(storyId, idx, newChecked);
-      toast.success(newChecked ? '已标记为完成' : '已取消标记');
+      toast.success(newChecked ? t('toast.criterionChecked') : t('toast.criterionUnchecked'));
     } catch (err: any) {
       toast.error('更新失败');
       fetchDetails();
@@ -158,7 +160,7 @@ export const StoryDetail: React.FC<StoryDetailProps> = ({ storyId, onClose, onRe
           className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-900 transition group"
         >
           <ArrowLeft size={14} className="group-hover:-translate-x-0.5 transition-transform" />
-          <span>返回看板</span>
+          <span>{t('storyDetail.backToBoard')}</span>
         </button>
 
         <div className="flex items-start justify-between gap-4">

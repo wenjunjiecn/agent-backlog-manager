@@ -1,5 +1,6 @@
 import React from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
+import { useTranslation } from 'react-i18next';
 import { StoryType, StoryPriority, storyApi, Project } from '../api/client';
 import { X, Plus, Trash2, Eye, Edit3, FileText, Send, FolderKanban } from 'lucide-react';
 import { toast } from 'react-hot-toast';
@@ -17,6 +18,7 @@ interface CreateStoryModalProps {
 export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
   onClose, onSuccess, defaultProjectId, projects = [],
 }) => {
+  const { t } = useTranslation();
   const [title, setTitle] = React.useState('');
   const [description, setDescription] = React.useState('');
   const [type, setType] = React.useState<StoryType>('feature');
@@ -275,14 +277,14 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
 
           {/* Footer */}
           <div className="flex justify-end gap-2.5 p-5 border-t border-slate-200 bg-slate-50">
-            <Button variant="ghost" type="button" onClick={onClose}>取消</Button>
+            <Button variant="ghost" type="button" onClick={onClose}>{t('common.cancel')}</Button>
             <Button
               type="submit"
               form="create-story-form"
               loading={submitting}
               icon={!submitting ? <Send size={14} /> : undefined}
             >
-              提交需求
+              {t('story.submit')}
             </Button>
           </div>
         </Dialog.Content>

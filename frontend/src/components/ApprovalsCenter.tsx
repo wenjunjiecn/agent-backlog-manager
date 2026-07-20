@@ -1,11 +1,11 @@
 // Epic S1: ApprovalsCenter - 审批中心页面
 import React, { useState, useCallback, useEffect } from 'react';
-import { approvalApi, PendingApprovalItem, ApprovalStats, SlaTrendPoint, MyApprovalHistoryItem, storyApi, StoryPriority } from '../api/client';
+import { approvalApi, PendingApprovalItem, ApprovalStats, SlaTrendPoint, MyApprovalHistoryItem, storyApi } from '../api/client';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { CheckSquare, Clock, Flame, CheckCircle2, RefreshCw, CheckCheck, X, ChevronDown, ChevronRight, Inbox, TrendingUp, History, AlertTriangle } from 'lucide-react';
+import { CheckSquare, Clock, Flame, CheckCircle2, RefreshCw, CheckCheck, X, Inbox, TrendingUp, History, AlertTriangle } from 'lucide-react';
 import { Card, Button, ButtonGroup, PriorityBadge, StoryIdTag, LoadingState, NoResults, TypeBadge } from './ui';
-import { formatRelativeTime, PRIORITY_META } from '../lib/constants';
+import { formatRelativeTime } from '../lib/constants';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 
 const SLA_META = {
@@ -28,7 +28,7 @@ const StatCard: React.FC<{ icon: React.ReactNode; label: string; value: React.Re
   </Card>
 );
 
-export const ApprovalsCenter: React.FC<{ currentRole: 'human' | 'agent'; currentUser: string }> = ({ currentRole, currentUser }) => {
+export const ApprovalsCenter: React.FC<{ currentRole?: 'human' | 'agent'; currentUser?: string }> = () => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<TabKey>('pending');
   const [pending, setPending] = useState<{ items: PendingApprovalItem[]; stats: ApprovalStats } | null>(null);

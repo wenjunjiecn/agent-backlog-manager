@@ -3,7 +3,7 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { reportApi, ReportOverview } from '../api/client';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { BarChart3, TrendingUp, Activity, Heart, RefreshCw, Download } from 'lucide-react';
+import { BarChart3, TrendingUp, Activity, Heart, RefreshCw } from 'lucide-react';
 import { Card, Button, ButtonGroup, LoadingState, NoResults } from './ui';
 import {
   LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
@@ -37,7 +37,7 @@ export const ReportsCenter: React.FC = () => {
       const result = await reportApi.getOverview(parseInt(days));
       setData(result);
     } catch {
-      toast.error(t('common.loading'));
+      toast.error(t('common.loadFailed'));
     } finally {
       setLoading(false);
     }

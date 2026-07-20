@@ -109,7 +109,14 @@ export interface Notification {
 // origin as the backend (production). In dev, Vite proxies /api -> :3001.
 const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || '/api';
 
-const api = axios.create({ baseURL: API_BASE_URL });
+const api = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 15000, // 15s 超时,避免无限等待
+});
+
+// P1: 超时重试配置 — 502/503 重试 1 次
+const MAX_RETRY = 1;
+const RETRY_STATUS_CODES = new Set([502, 503]);
 
 // Epic 1: JWT token injection
 api.interceptors.request.use((config) => {
@@ -126,13 +133,29 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Epic 1: Auto-redirect on 401
+// Epic 1: Auto-redirect on 401 + 超时重试
 api.interceptors.response.use(
   (res) => res,
-  (err) => {
+  async (err) => {
+    // 401 鉴权失效 — 清除 token 并刷新页面
     if (err.response?.status === 401) {
       localStorage.removeItem('abm_token');
+      // 避免在已加载页面中无限跳转
+      if (window.location.pathname !== '/login') {
+        window.location.reload();
+      }
+      return Promise.reject(err);
     }
+
+    // 超时或 502/503 自动重试 1 次 (GET 请求)
+    const isRetryable = RETRY_STATUS_CODES.has(err.response?.status) || err.code === 'ECONNABORTED';
+    const isGet = err.config?.method?.toUpperCase() === 'GET';
+    const retryCount = err.config?._retryCount || 0;
+    if (isRetryable && isGet && retryCount < MAX_RETRY) {
+      err.config._retryCount = retryCount + 1;
+      return api(err.config);
+    }
+
     return Promise.reject(err);
   }
 );

@@ -1,18 +1,19 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, Suspense } from 'react';
 import { Story, storyApi, projectApi, Project } from './api/client';
 import Dashboard from './components/Dashboard';
 import StoryList from './components/StoryList';
-import StoryDetail from './components/StoryDetail';
-import CreateStoryModal from './components/CreateStoryModal';
-import { ApprovalsCenter } from './components/ApprovalsCenter';
-import { ExecutionCenter } from './components/ExecutionCenter';
-import { ReportsCenter } from './components/ReportsCenter';
-import { IntegrationsCenter } from './components/IntegrationsCenter';
-import { SettingsCenter } from './components/SettingsCenter';
-import { ProjectsCenter } from './components/ProjectsCenter';
 import { NotificationBell } from './components/NotificationBell';
 import { Sidebar, type NavKey } from './components/Sidebar';
 import { Breadcrumb, type BreadcrumbItem } from './components/Breadcrumb';
+// P0: 代码分割 — 懒加载次级页面,减少首屏体积
+const StoryDetail = React.lazy(() => import('./components/StoryDetail').then(m => ({ default: m.StoryDetail })));
+const CreateStoryModal = React.lazy(() => import('./components/CreateStoryModal').then(m => ({ default: m.CreateStoryModal })));
+const ApprovalsCenter = React.lazy(() => import('./components/ApprovalsCenter').then(m => ({ default: m.ApprovalsCenter })));
+const ExecutionCenter = React.lazy(() => import('./components/ExecutionCenter').then(m => ({ default: m.ExecutionCenter })));
+const ReportsCenter = React.lazy(() => import('./components/ReportsCenter').then(m => ({ default: m.ReportsCenter })));
+const IntegrationsCenter = React.lazy(() => import('./components/IntegrationsCenter').then(m => ({ default: m.IntegrationsCenter })));
+const SettingsCenter = React.lazy(() => import('./components/SettingsCenter').then(m => ({ default: m.SettingsCenter })));
+const ProjectsCenter = React.lazy(() => import('./components/ProjectsCenter').then(m => ({ default: m.ProjectsCenter })));
 import { useSSE, type SSEConnectionStatus } from './hooks/useSSE';
 import { Toaster } from 'react-hot-toast';
 import {
@@ -139,6 +140,13 @@ const App: React.FC = () => {
     setStories((prev) => prev.map((s) => s.id === id ? { ...s, ...patch } : s));
   }, []);
 
+  // UX: SSE 防抖 — 多个 SSE 事件快速连发时只 refetch 一次
+  const silentRefreshRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const debouncedSilentRefresh = useCallback(() => {
+    if (silentRefreshRef.current) clearTimeout(silentRefreshRef.current);
+    silentRefreshRef.current = setTimeout(() => fetchStories(true), 300);
+  }, [fetchStories]);
+
   // UX: 路由切换进度条触发
   const triggerRouteProgress = useCallback(() => {
     setRouteProgress(true);
@@ -171,8 +179,8 @@ const App: React.FC = () => {
 
   // UX Epic 4.1: SSE real-time updates — 局部更新 + 乐观更新 + 连接状态
   useSSE((event) => {
-    // 静默刷新,不触发 loading 状态
-    fetchStories(true);
+    // 防抖静默刷新(不触发 loading 状态)
+    debouncedSilentRefresh();
 
     // 乐观局部更新 — 不等全量 refetch 即更新 UI
     if (event.type === 'story.status_changed' && event.payload) {
@@ -242,7 +250,28 @@ const App: React.FC = () => {
     return () => document.removeEventListener('mousedown', handler);
   }, [userMenuOpen]);
 
-  // 键盘快捷键:Cmd/Ctrl+K 创建需求, Esc 关闭
+  // P1: 深色模式 — 应用启动时读取 localStorage 并设置 document class
+  React.useEffect(() => {
+    const savedTheme = localStorage.getItem('abm_theme') || 'light';
+    const applyTheme = (theme: string) => {
+      if (theme === 'dark') {
+        document.documentElement.classList.add('dark');
+      } else if (theme === 'system') {
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.classList.toggle('dark', prefersDark);
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    };
+    applyTheme(savedTheme);
+    // 监听系统主题变化
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = () => {
+      if (localStorage.getItem('abm_theme') === 'system') applyTheme('system');
+    };
+    mediaQuery.addEventListener('change', handler);
+    return () => mediaQuery.removeEventListener('change', handler);
+  }, []);
   React.useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
@@ -462,20 +491,22 @@ const App: React.FC = () => {
           )}
 
           {selectedStoryId ? (
-            <StoryDetail
-              storyId={selectedStoryId}
-              onClose={() => setSelectedStoryId(null)}
-              onRefreshList={fetchStories}
-              currentRole={role}
-              currentUser={user}
-            />
+            <Suspense fallback={<LoadingState text={t('app.loadingFromServer')} />}>
+              <StoryDetail
+                storyId={selectedStoryId}
+                onClose={() => setSelectedStoryId(null)}
+                onRefreshList={fetchStories}
+                currentRole={role}
+                currentUser={user}
+              />
+            </Suspense>
           ) : loading && stories.length === 0 ? (
             // UX: 根据当前页面展示对应骨架屏,而非单一 spinner
             activeNav === 'dashboard' ? <DashboardSkeleton /> :
             activeNav === 'board' ? <StoryListSkeleton /> :
             <LoadingState text={t('app.loadingFromServer')} />
           ) : activeNav === 'dashboard' ? (
-            <Dashboard stories={stories} onSelectStory={setSelectedStoryId} />
+            <Dashboard stories={stories} total={total} onSelectStory={setSelectedStoryId} />
           ) : activeNav === 'board' ? (
             <StoryList
               stories={stories}
@@ -489,17 +520,17 @@ const App: React.FC = () => {
               onRefresh={fetchStories}
             />
           ) : activeNav === 'approvals' ? (
-            <ApprovalsCenter currentRole={role} currentUser={user} />
+            <Suspense fallback={<LoadingState text={t('common.loading')} />}><ApprovalsCenter currentRole={role} currentUser={user} /></Suspense>
           ) : activeNav === 'execution' ? (
-            <ExecutionCenter currentRole={role} currentUser={user} onSelectStory={setSelectedStoryId} />
+            <Suspense fallback={<LoadingState text={t('common.loading')} />}><ExecutionCenter currentRole={role} currentUser={user} onSelectStory={setSelectedStoryId} /></Suspense>
           ) : activeNav === 'reports' ? (
-            <ReportsCenter />
+            <Suspense fallback={<LoadingState text={t('common.loading')} />}><ReportsCenter /></Suspense>
           ) : activeNav === 'projects' ? (
-            <ProjectsCenter />
+            <Suspense fallback={<LoadingState text={t('common.loading')} />}><ProjectsCenter /></Suspense>
           ) : activeNav === 'integrations' ? (
-            <IntegrationsCenter />
+            <Suspense fallback={<LoadingState text={t('common.loading')} />}><IntegrationsCenter /></Suspense>
           ) : activeNav === 'settings' ? (
-            <SettingsCenter currentRole={role} currentUser={user} />
+            <Suspense fallback={<LoadingState text={t('common.loading')} />}><SettingsCenter currentRole={role} currentUser={user} /></Suspense>
           ) : (
             <div className="flex flex-col items-center justify-center py-24 text-center">
               <div className="w-16 h-16 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 mb-4">
@@ -513,12 +544,14 @@ const App: React.FC = () => {
       </div>
 
       {isCreateOpen && (
-        <CreateStoryModal
-          onClose={() => setIsCreateOpen(false)}
-          onSuccess={() => { setIsCreateOpen(false); fetchStories(); }}
-          defaultProjectId={selectedProjectId}
-          projects={projects}
-        />
+        <Suspense fallback={null}>
+          <CreateStoryModal
+            onClose={() => setIsCreateOpen(false)}
+            onSuccess={() => { setIsCreateOpen(false); fetchStories(); }}
+            defaultProjectId={selectedProjectId}
+            projects={projects}
+          />
+        </Suspense>
       )}
 
       {/* 移动端浮动创建按钮 — 上移避免遮挡底部 Tab */}

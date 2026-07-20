@@ -224,7 +224,13 @@
     "justNow": "just now",
     "minutesAgo": "{{count}}m ago",
     "hoursAgo": "{{count}}h ago",
-    "daysAgo": "{{count}}d ago"
+    "daysAgo": "{{count}}d ago",
+    "copy": "Copy",
+    "copied": "Copied",
+    "error": "Operation failed",
+    "loadFailed": "Load failed",
+    "operationFailed": "Operation failed",
+    "created": "Created"
   },
   "notification": {
     "title": "Notifications",
@@ -348,5 +354,44 @@
     "bulkSuccess": "Bulk {{action}} succeeded for {{count}} stories{{failed}}",
     "bulkFail": "Bulk operation failed",
     "exporting": "Exporting {{format}} file..."
+  },
+  "projects": {
+    "title": "Projects",
+    "countSuffix": "projects",
+    "showArchived": "Show archived",
+    "newProject": "New Project",
+    "editProject": "Edit Project",
+    "archived": "Archived",
+    "archiveConfirmTitle": "Archive this project?",
+    "archiveConfirmDesc": "Stories under this project will not be deleted.",
+    "archiveSuccess": "Project archived",
+    "archiveFail": "Archive failed",
+    "createSuccess": "Project created",
+    "updateSuccess": "Project updated",
+    "loadFail": "Failed to load projects",
+    "emptyTitle": "No projects yet",
+    "emptyDesc": "Create your first project to start managing backlog by project.",
+    "nameLabel": "Project Name",
+    "namePlaceholder": "e.g. Core Trading System",
+    "keyLabel": "Project Key (unique, uppercase + digits)",
+    "keyPlaceholder": "e.g. TRADE",
+    "keyImmutableHint": "Project key cannot be changed after creation",
+    "descLabel": "Description (optional)",
+    "descPlaceholder": "Project description...",
+    "colorLabel": "Color",
+    "nameKeyRequired": "Project name and key are required",
+    "create": "Create",
+    "save": "Save"
+  },
+  "storyDetail": {
+    "fetchFailed": "Failed to load details",
+    "approveConfirmTitle": "Approve this story?",
+    "approveConfirmDesc": "This story will be marked as approved. Agent can start execution.",
+    "rejectConfirmTitle": "Reject this story?",
+    "rejectConfirmDesc": "This story will be marked as rejected.",
+    "reviewFail": "Review operation failed",
+    "statusChangeFail": "Failed to change status",
+    "execLogFail": "Failed to submit execution log",
+    "backToBoard": "Back to Board"
   }
 }

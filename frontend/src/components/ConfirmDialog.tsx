@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import * as Dialog from '@radix-ui/react-dialog';
 import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 
@@ -36,11 +37,14 @@ const VARIANT_CONFIG = {
 
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   open, title, description,
-  confirmLabel = '确认', cancelLabel = '取消',
+  confirmLabel, cancelLabel,
   variant = 'default', onConfirm, onCancel,
 }) => {
+  const { t } = useTranslation();
   const config = VARIANT_CONFIG[variant];
   const Icon = config.icon;
+  const finalConfirmLabel = confirmLabel || t('common.confirm');
+  const finalCancelLabel = cancelLabel || t('common.cancel');
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onCancel()}>
@@ -65,13 +69,13 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
               onClick={onCancel}
               className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-md text-sm font-medium transition active:scale-[0.98]"
             >
-              {cancelLabel}
+              {finalCancelLabel}
             </button>
             <button
               onClick={onConfirm}
               className={`px-4 py-2 rounded-md text-sm font-medium text-white transition active:scale-[0.98] ${config.button}`}
             >
-              {confirmLabel}
+              {finalConfirmLabel}
             </button>
           </div>
         </Dialog.Content>

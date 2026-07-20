@@ -17,7 +17,7 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'envVars', label: '环境变量', icon: Shield, adminOnly: true },
 ];
 
-export const SettingsCenter: React.FC<{ currentRole: 'human' | 'agent'; currentUser: string }> = ({ currentRole, currentUser }) => {
+export const SettingsCenter: React.FC<{ currentRole: 'human' | 'agent'; currentUser?: string }> = ({ currentRole }) => {
   const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<SettingsTab>('preferences');
   const [lang, setLang] = useState(i18n.language === 'en' ? 'en' : 'zh');

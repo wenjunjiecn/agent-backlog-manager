@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Plug, Bell, Github, Terminal, Activity, Mail,
-  CheckCircle2, XCircle, AlertCircle, Copy, ExternalLink, Settings as SettingsIcon,
+  CheckCircle2, XCircle, AlertCircle, Copy, Settings as SettingsIcon,
 } from 'lucide-react';
 import { Card, Button } from './ui';
 import { toast } from 'react-hot-toast';

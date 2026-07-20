@@ -15,7 +15,6 @@ import {
   PlayCircle,
   AlertTriangle,
   RefreshCw,
-  Clock,
   Activity,
   Terminal,
   Cpu,
@@ -63,7 +62,7 @@ const StatCard: React.FC<{ icon: React.ReactNode; label: string; value: React.Re
   </Card>
 );
 
-export const ExecutionCenter: React.FC<{ currentRole: 'human' | 'agent'; currentUser: string; onSelectStory?: (id: number) => void }> = ({ currentRole, currentUser, onSelectStory }) => {
+export const ExecutionCenter: React.FC<{ currentRole?: 'human' | 'agent'; currentUser?: string; onSelectStory?: (id: number) => void }> = ({ onSelectStory }) => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<TabKey>('logs');
   const [data, setData] = useState<{ items: ExecutionLogItem[]; stats: ExecutionStats } | null>(null);
@@ -91,7 +90,7 @@ export const ExecutionCenter: React.FC<{ currentRole: 'human' | 'agent'; current
       setData(execData);
       setAgents(agentData);
     } catch (err: any) {
-      toast.error(t('common.loading'));
+      toast.error(t('common.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -106,14 +105,13 @@ export const ExecutionCenter: React.FC<{ currentRole: 'human' | 'agent'; current
       setSelectedLog(log);
       setDrawerOpen(true);
     } catch {
-      toast.error(t('common.loading'));
+      toast.error(t('common.loadFailed'));
     }
   };
 
-  // 复制 JSON
   const copyJson = (text: string) => {
     navigator.clipboard.writeText(text);
-    toast.success('已复制');
+    toast.success(t('common.copied'));
   };
 
   if (loading) return <LoadingState text={t('common.loading')} />;
