@@ -114,7 +114,7 @@ function ensureEnv() {
   if (!process.env.NODE_ENV) process.env.NODE_ENV = 'production';
   if (!process.env.ABM_AGENT_ID) process.env.ABM_AGENT_ID = 'coder-agent-1';
   if (!process.env.ALLOWED_ORIGINS) {
-    process.env.ALLOWED_ORIGINS = `http://localhost:${process.env.PORT},http://localhost:3000,http://localhost:5173`;
+    process.env.ALLOWED_ORIGINS = `http://localhost:${process.env.PORT},http://localhost:3000,http://localhost:5173,http://localhost:5174`;
   }
   if (!process.env.JWT_SECRET) {
     process.env.JWT_SECRET = crypto.randomBytes(32).toString('hex');

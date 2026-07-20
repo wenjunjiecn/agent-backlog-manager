@@ -57,9 +57,9 @@ const NAV_GROUPS: NavGroup[] = [
     groupLabel: '治理中心',
     groupLabelEn: 'Governance',
     items: [
-      { key: 'approvals', label: '审批中心', labelEn: 'Approvals', icon: CheckSquare, enabled: false },
-      { key: 'execution', label: '执行日志', labelEn: 'Execution Logs', icon: FileCode2, enabled: false },
-      { key: 'reports', label: '报表', labelEn: 'Reports', icon: BarChart3, enabled: false },
+      { key: 'approvals', label: '审批中心', labelEn: 'Approvals', icon: CheckSquare, enabled: true },
+      { key: 'execution', label: '执行日志', labelEn: 'Execution Logs', icon: FileCode2, enabled: true },
+      { key: 'reports', label: '报表', labelEn: 'Reports', icon: BarChart3, enabled: true },
     ],
   },
   {
@@ -67,8 +67,8 @@ const NAV_GROUPS: NavGroup[] = [
     groupLabel: '设置',
     groupLabelEn: 'Settings',
     items: [
-      { key: 'integrations', label: '集成', labelEn: 'Integrations', icon: Plug, enabled: false },
-      { key: 'settings', label: '设置', labelEn: 'Settings', icon: Settings, enabled: false },
+      { key: 'integrations', label: '集成', labelEn: 'Integrations', icon: Plug, enabled: true },
+      { key: 'settings', label: '设置', labelEn: 'Settings', icon: Settings, enabled: true },
     ],
   },
 ];
@@ -123,6 +123,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeNav, onNavChange, pendin
                   <Icon size={16} className="shrink-0" />
                   <span className="flex-1 text-left">{item.label}</span>
                   {item.key === 'board' && pendingCount !== undefined && pendingCount > 0 && (
+                    <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-700">
+                      {pendingCount}
+                    </span>
+                  )}
+                  {item.key === 'approvals' && pendingCount !== undefined && pendingCount > 0 && (
                     <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-700">
                       {pendingCount}
                     </span>

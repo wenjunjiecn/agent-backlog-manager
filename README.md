@@ -220,3 +220,19 @@ npm publish
 ```
 
 The `files` field in `package.json` ensures only the necessary source is published. The CLI builds on first run, so end users always get a working setup without pre-built binaries.
+
+---
+
+## 📋 Project Documentation
+
+For contributors and maintainers, the following planning documents are available in the repository root:
+
+| Document | Purpose |
+|----------|---------|
+| [`FULL_IMPLEMENTATION_PLAN.md`](./FULL_IMPLEMENTATION_PLAN.md) | **Top-level integrated plan** — 14 Epics, 63 User Stories, 210 SP, unified roadmap & milestones |
+| [`USER_STORIES.md`](./USER_STORIES.md) | Epic 1–9 user stories (39 stories) — security, data model, workflow, realtime, kanban, detail page, A11y, MCP, observability |
+| [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md) | Epic 1–9 engineering plan (94.5 SP) — WBS, tech approach, risks, acceptance criteria |
+| [`SIDEBAR_USER_STORIES.md`](./SIDEBAR_USER_STORIES.md) | Sidebar Epic S1–S5 user stories (24 stories) — approvals, execution logs, reports, integrations, settings |
+| [`SIDEBAR_IMPLEMENTATION_PLAN.md`](./SIDEBAR_IMPLEMENTATION_PLAN.md) | Sidebar Epic S1–S5 engineering plan (115.5 SP) — WBS, tech approach, risks, acceptance criteria |
+
+Start with `FULL_IMPLEMENTATION_PLAN.md` for the complete roadmap, then drill into the specific Epic documents for implementation details.

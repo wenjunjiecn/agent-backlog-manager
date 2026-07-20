@@ -231,6 +231,158 @@ export const notificationApi = {
   },
 };
 
+// ============================================================
+// Epic S1: Approval Center types & API
+// ============================================================
+export type SlaStatus = 'normal' | 'overdue' | 'critical';
+
+export interface PendingApprovalItem {
+  id: number;
+  title: string;
+  type: string;
+  priority: StoryPriority;
+  createdBy: string;
+  createdAt: string;
+  waitingMinutes: number;
+  slaStatus: SlaStatus;
+}
+
+export interface ApprovalStats {
+  todayNew: number;
+  pendingTotal: number;
+  avgWaitingMinutes: number;
+  p0Overdue: number;
+}
+
+export interface SlaTrendPoint {
+  date: string;
+  avgHours: number;
+  medianHours: number;
+  p90Hours: number;
+  count: number;
+}
+
+export interface MyApprovalHistoryItem {
+  historyId: number;
+  storyId: number;
+  storyTitle: string;
+  action: string;
+  comment: string | null;
+  reviewedAt: string;
+  storyCurrentStatus: string;
+}
+
+export const approvalApi = {
+  getPending: async (filters?: { priority?: StoryPriority; createdBy?: string; page?: number; pageSize?: number }) => {
+    const res = await api.get<{ items: PendingApprovalItem[]; stats: ApprovalStats }>('/approvals/pending', { params: filters });
+    return res.data;
+  },
+  getSlaTrend: async (days: number = 7) => {
+    const res = await api.get<SlaTrendPoint[]>('/approvals/sla-trend', { params: { days } });
+    return res.data;
+  },
+  getMyHistory: async (days: number = 30) => {
+    const res = await api.get<MyApprovalHistoryItem[]>('/approvals/my-history', { params: { days } });
+    return res.data;
+  },
+};
+
+// ============================================================
+// Epic S2: Execution Center types & API
+// ============================================================
+export interface ExecutionLogItem {
+  id: number;
+  storyId: number;
+  storyTitle: string;
+  storyPriority: string;
+  storyType: string;
+  agentId: string;
+  status: 'RUNNING' | 'SUCCESS' | 'FAILED';
+  logs: string;
+  logSummary: string;
+  outputData?: any;
+  createdAt: string;
+}
+
+export interface ExecutionStats {
+  total: number;
+  successCount: number;
+  failedCount: number;
+  runningCount: number;
+  successRate: number;
+  failedRate1h: number;
+  failedCount1h: number;
+  total1h: number;
+}
+
+export interface AgentAggregation {
+  agentId: string;
+  totalExecutions: number;
+  successCount: number;
+  failedCount: number;
+  successRate: number;
+  lastExecutionAt: string;
+  lastFailureSummary: string | null;
+}
+
+export const executionApi = {
+  list: async (filters?: {
+    timeRange?: '1h' | '24h' | '7d' | '30d';
+    agentId?: string;
+    status?: 'RUNNING' | 'SUCCESS' | 'FAILED';
+    storyType?: string;
+    storyPriority?: string;
+    page?: number;
+    pageSize?: number;
+  }) => {
+    const res = await api.get<{ items: ExecutionLogItem[]; stats: ExecutionStats }>('/executions', { params: filters });
+    return res.data;
+  },
+  getById: async (id: number) => {
+    const res = await api.get<ExecutionLogItem>(`/executions/${id}`);
+    return res.data;
+  },
+  getAgentSummary: async (days: number = 7) => {
+    const res = await api.get<AgentAggregation[]>('/executions/agents/summary', { params: { days } });
+    return res.data;
+  },
+};
+
+// ============================================================
+// Epic S3: Report Center types & API
+// ============================================================
+export interface ThroughputPoint {
+  date: string;
+  created: number;
+  done: number;
+  rejected: number;
+}
+
+export interface ReportOverview {
+  throughput: ThroughputPoint[];
+  statusDist: { status: string; count: number }[];
+  typeDist: { type: string; count: number }[];
+  priorityDist: { priority: string; count: number }[];
+  health: {
+    score: number;
+    pendingRatio: number;
+    staleCount: number;
+    p0Count: number;
+    blockedCount: number;
+  };
+  totalStories: number;
+  totalExecutions: number;
+  executionSuccessRate: number;
+  approvalRate: number;
+}
+
+export const reportApi = {
+  getOverview: async (days: number = 30) => {
+    const res = await api.get<ReportOverview>('/reports/overview', { params: { days } });
+    return res.data;
+  },
+};
+
 // Epic 4: SSE stream URL
 export const SSE_STREAM_URL = `${API_BASE_URL}/stories/stream`;
 

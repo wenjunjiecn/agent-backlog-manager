@@ -485,3 +485,4 @@ Epic 6 (详情页) ∥ Epic 7 (A11y) —— 可与 Epic 5 并行，依赖 Epic 2
 | 日期 | 版本 | 修订人 | 说明 |
 |------|------|--------|------|
 | 2026-07-19 | v1.0 | 工程小组 | 首版，覆盖 9 个 Epic 实施计划 |
+| 2026-07-19 | v1.1 | 工程小组 | 新增侧边栏待实现功能实施计划，详见 [`SIDEBAR_IMPLEMENTATION_PLAN.md`](./SIDEBAR_IMPLEMENTATION_PLAN.md)（5 个 Epic、115.5 SP） |

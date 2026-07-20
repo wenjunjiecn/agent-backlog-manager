@@ -4,6 +4,11 @@ import Dashboard from './components/Dashboard';
 import StoryList from './components/StoryList';
 import StoryDetail from './components/StoryDetail';
 import CreateStoryModal from './components/CreateStoryModal';
+import { ApprovalsCenter } from './components/ApprovalsCenter';
+import { ExecutionCenter } from './components/ExecutionCenter';
+import { ReportsCenter } from './components/ReportsCenter';
+import { IntegrationsCenter } from './components/IntegrationsCenter';
+import { SettingsCenter } from './components/SettingsCenter';
 import { NotificationBell } from './components/NotificationBell';
 import { Sidebar, type NavKey } from './components/Sidebar';
 import { Breadcrumb, type BreadcrumbItem } from './components/Breadcrumb';
@@ -133,6 +138,16 @@ const App: React.FC = () => {
       items.push({ label: t('app.breadcrumb.dashboard') });
     } else if (activeNav === 'board') {
       items.push({ label: t('app.breadcrumb.board') });
+    } else if (activeNav === 'approvals') {
+      items.push({ label: t('app.nav.approvals') });
+    } else if (activeNav === 'execution') {
+      items.push({ label: t('app.nav.execution') });
+    } else if (activeNav === 'reports') {
+      items.push({ label: t('app.nav.reports') });
+    } else if (activeNav === 'integrations') {
+      items.push({ label: t('app.nav.integrations') });
+    } else if (activeNav === 'settings') {
+      items.push({ label: t('app.nav.settings') });
     }
     return items;
   }, [activeNav, selectedStoryId, t]);
@@ -320,6 +335,16 @@ const App: React.FC = () => {
               currentRole={role}
               onRefresh={fetchStories}
             />
+          ) : activeNav === 'approvals' ? (
+            <ApprovalsCenter currentRole={role} currentUser={user} />
+          ) : activeNav === 'execution' ? (
+            <ExecutionCenter currentRole={role} currentUser={user} onSelectStory={setSelectedStoryId} />
+          ) : activeNav === 'reports' ? (
+            <ReportsCenter />
+          ) : activeNav === 'integrations' ? (
+            <IntegrationsCenter />
+          ) : activeNav === 'settings' ? (
+            <SettingsCenter currentRole={role} currentUser={user} />
           ) : (
             <div className="flex flex-col items-center justify-center py-24 text-center">
               <div className="w-16 h-16 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 mb-4">

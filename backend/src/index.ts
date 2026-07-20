@@ -16,6 +16,12 @@ import { StoryController } from './interfaces/controllers/story-controller';
 import { AuthController } from './interfaces/controllers/auth-controller';
 import { SprintController } from './interfaces/controllers/sprint-controller';
 import { NotificationController } from './interfaces/controllers/notification-controller';
+import { ApprovalService } from './application/approval-service';
+import { ApprovalController } from './interfaces/controllers/approval-controller';
+import { ExecutionService } from './application/execution-service';
+import { ExecutionController } from './interfaces/controllers/execution-controller';
+import { ReportService } from './application/report-service';
+import { ReportController } from './interfaces/controllers/report-controller';
 import { authMiddleware, requireRole, auditLogger } from './interfaces/middlewares/auth';
 import { asyncHandler, errorHandler } from './interfaces/middlewares/error-handler';
 import { createMcpServer } from './interfaces/mcp/mcp-handler';
@@ -100,6 +106,12 @@ const storyController = new StoryController(storyService);
 const authController = new AuthController();
 const sprintController = new SprintController(storyService);
 const notificationController = new NotificationController(storyService);
+const approvalService = new ApprovalService();
+const approvalController = new ApprovalController(approvalService);
+const executionService = new ExecutionService();
+const executionController = new ExecutionController(executionService);
+const reportService = new ReportService();
+const reportController = new ReportController(reportService);
 
 // ============================================================
 // Auth routes (Epic 1.1)
@@ -181,6 +193,9 @@ app.post('/api/mcp/message', async (req, res) => {
 app.use('/api/stories', authMiddleware, auditLogger);
 app.use('/api/sprints', authMiddleware, auditLogger);
 app.use('/api/notifications', authMiddleware, auditLogger);
+app.use('/api/approvals', authMiddleware, auditLogger);
+app.use('/api/executions', authMiddleware, auditLogger);
+app.use('/api/reports', authMiddleware, auditLogger);
 
 // Story CRUD
 app.post('/api/stories', writeLimiter, asyncHandler(storyController.create));
@@ -208,6 +223,25 @@ app.get('/api/tags', async (req, res) => { res.json(await storyService.listTags(
 // Notifications
 app.get('/api/notifications', asyncHandler(notificationController.list));
 app.patch('/api/notifications/:id/read', asyncHandler(notificationController.markRead));
+
+// ============================================================
+// Epic S1: Approval Center — 审批中心
+// ============================================================
+app.get('/api/approvals/pending', readLimiter, requireRole(['human']), asyncHandler(approvalController.getPending));
+app.get('/api/approvals/sla-trend', readLimiter, requireRole(['human']), asyncHandler(approvalController.getSlaTrend));
+app.get('/api/approvals/my-history', readLimiter, asyncHandler(approvalController.getMyHistory));
+
+// ============================================================
+// Epic S2: Execution Center — 执行日志中心
+// ============================================================
+app.get('/api/executions', readLimiter, asyncHandler(executionController.list));
+app.get('/api/executions/agents/summary', readLimiter, asyncHandler(executionController.getAgentSummary));
+app.get('/api/executions/:id', readLimiter, asyncHandler(executionController.getById));
+
+// ============================================================
+// Epic S3: Report Center — 报表中心
+// ============================================================
+app.get('/api/reports/overview', readLimiter, asyncHandler(reportController.getOverview));
 
 // ============================================================
 // Epic 4.1: SSE story stream
