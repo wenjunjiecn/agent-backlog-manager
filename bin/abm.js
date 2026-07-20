@@ -15,7 +15,6 @@
  *   PORT               Server port (default: 3001)
  *   JWT_SECRET         JWT signing secret (auto-generated if unset)
  *   ABM_AUTH_SECRET    Token issuance shared secret (dev default if unset)
- *   REDIS_URL          Optional; falls back to in-memory cache if unset
  */
 
 const { spawn, spawnSync } = require('child_process');
@@ -252,7 +251,6 @@ ${c.bold}Environment:${c.reset}
   PORT               Server port (default: 3001)
   JWT_SECRET         JWT signing secret (auto-generated if unset)
   ABM_AUTH_SECRET    Token issuance shared secret (dev default if unset)
-  REDIS_URL          Optional; in-memory fallback if unset
   ALLOWED_ORIGINS    Comma-separated CORS origins
 
 ${c.bold}Examples:${c.reset}
