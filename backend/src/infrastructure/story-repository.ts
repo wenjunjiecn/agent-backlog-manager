@@ -1,20 +1,22 @@
 import {
   Story, StoryHistory, ExecutionLog, IStoryRepository,
   StoryType, StoryPriority, StoryStatus, ExecutionStatus,
-  Sprint, Tag, Notification, AcceptanceCriterion,
+  Sprint, Tag, Notification, AcceptanceCriterion, Project,
 } from '../domain/story';
 import { prisma } from './db';
 import { clearCachePattern } from './redis';
-import { NotFoundError } from '../domain/errors';
+import { NotFoundError, ConflictError } from '../domain/errors';
 
 export class StoryRepository implements IStoryRepository {
   private cacheKeyPattern = 'stories:*';
   private sprintCachePattern = 'sprints:*';
+  private projectCachePattern = 'projects:*';
 
   private async invalidateCache() {
     await Promise.all([
       clearCachePattern(this.cacheKeyPattern),
       clearCachePattern(this.sprintCachePattern),
+      clearCachePattern(this.projectCachePattern),
     ]);
   }
 
@@ -31,6 +33,7 @@ export class StoryRepository implements IStoryRepository {
           estimate: story.estimate || null,
           dueDate: story.dueDate || null,
           sprintId: story.sprintId || null,
+          projectId: story.projectId || null,
           createdBy: story.createdBy,
           status: 'PENDING_REVIEW',
         },
@@ -50,20 +53,20 @@ export class StoryRepository implements IStoryRepository {
     });
 
     await this.invalidateCache();
-    return this.mapToDomain(await prisma.story.findUnique({ where: { id: created.id }, include: { tags: { include: { tag: true } } } }));
+    return this.mapToDomain(await prisma.story.findUnique({ where: { id: created.id }, include: { tags: { include: { tag: true } }, project: true } }));
   }
 
   async getStoryById(id: number): Promise<Story | null> {
     const dbStory = await prisma.story.findUnique({
       where: { id },
-      include: { tags: { include: { tag: true } } },
+      include: { tags: { include: { tag: true } }, project: true },
     });
     return dbStory ? this.mapToDomain(dbStory) : null;
   }
 
   async listStories(filters: {
     status?: StoryStatus; priority?: StoryPriority; type?: StoryType;
-    assignee?: string; sprintId?: number; tagId?: number;
+    assignee?: string; sprintId?: number; tagId?: number; projectId?: number;
     page?: number; pageSize?: number; search?: string;
   }): Promise<{ stories: Story[]; total: number }> {
     const page = filters.page || 1;
@@ -76,6 +79,7 @@ export class StoryRepository implements IStoryRepository {
     if (filters.type) where.type = filters.type;
     if (filters.assignee) where.assignee = filters.assignee;
     if (filters.sprintId) where.sprintId = filters.sprintId;
+    if (filters.projectId) where.projectId = filters.projectId;
     if (filters.tagId) where.tags = { some: { tagId: filters.tagId } };
     if (filters.search) {
       // SQLite LIKE is case-insensitive by default; no need for mode: 'insensitive'
@@ -91,7 +95,7 @@ export class StoryRepository implements IStoryRepository {
         orderBy: { id: 'desc' },
         skip,
         take: pageSize,
-        include: { tags: { include: { tag: true } } },
+        include: { tags: { include: { tag: true } }, project: true },
       }),
       prisma.story.count({ where }),
     ]);
@@ -153,7 +157,7 @@ export class StoryRepository implements IStoryRepository {
     await this.invalidateCache();
     const result = await prisma.story.findUnique({
       where: { id: updated.id },
-      include: { tags: { include: { tag: true } } },
+      include: { tags: { include: { tag: true } }, project: true },
     });
     return this.mapToDomain(result!);
   }
@@ -222,8 +226,10 @@ export class StoryRepository implements IStoryRepository {
     return this.mapSprintToDomain(s);
   }
 
-  async listSprints(): Promise<Sprint[]> {
-    const sprints = await prisma.sprint.findMany({ orderBy: { id: 'desc' } });
+  async listSprints(projectId?: number): Promise<Sprint[]> {
+    const where: any = {};
+    if (projectId) where.projectId = projectId;
+    const sprints = await prisma.sprint.findMany({ where, orderBy: { id: 'desc' } });
     return sprints.map(this.mapSprintToDomain);
   }
 
@@ -286,7 +292,7 @@ export class StoryRepository implements IStoryRepository {
     const updated = await prisma.story.update({
       where: { id: storyId },
       data: { acceptanceCriteria: JSON.stringify(criteria) },
-      include: { tags: { include: { tag: true } } },
+      include: { tags: { include: { tag: true } }, project: true },
     });
     await this.invalidateCache();
     return this.mapToDomain(updated);
@@ -350,6 +356,8 @@ export class StoryRepository implements IStoryRepository {
       estimate: db.estimate || null,
       dueDate: db.dueDate || null,
       sprintId: db.sprintId || null,
+      projectId: db.projectId || null,
+      project: db.project ? this.mapProjectToDomain(db.project) : null,
       createdBy: db.createdBy,
       reviewedBy: db.reviewedBy,
       reviewComment: db.reviewComment,
@@ -396,7 +404,8 @@ export class StoryRepository implements IStoryRepository {
     return {
       id: db.id, name: db.name, goal: db.goal,
       startDate: db.startDate, endDate: db.endDate,
-      status: db.status, createdAt: db.createdAt, updatedAt: db.updatedAt,
+      status: db.status, projectId: db.projectId || null,
+      createdAt: db.createdAt, updatedAt: db.updatedAt,
     };
   }
 
@@ -408,6 +417,81 @@ export class StoryRepository implements IStoryRepository {
       title: db.title, body: db.body, payload,
       readAt: db.readAt, createdAt: db.createdAt,
     };
+  }
+
+  // ---- Project CRUD ----
+  private mapProjectToDomain(db: any): Project {
+    return {
+      id: db.id,
+      name: db.name,
+      key: db.key,
+      description: db.description,
+      color: db.color,
+      status: db.status as 'ACTIVE' | 'ARCHIVED',
+      createdBy: db.createdBy,
+      createdAt: db.createdAt,
+      updatedAt: db.updatedAt,
+    };
+  }
+
+  async createProject(data: { name: string; key: string; description?: string; color?: string; createdBy: string }): Promise<Project> {
+    try {
+      const created = await prisma.project.create({
+        data: {
+          name: data.name,
+          key: data.key.toUpperCase(),
+          description: data.description || null,
+          color: data.color || '#6366f1',
+          createdBy: data.createdBy,
+        },
+      });
+      await this.invalidateCache();
+      return this.mapProjectToDomain(created);
+    } catch (err: any) {
+      if (err.code === 'P2002') {
+        throw new ConflictError(`Project key "${data.key}" already exists`);
+      }
+      throw err;
+    }
+  }
+
+  async getProjectById(id: number): Promise<Project | null> {
+    const db = await prisma.project.findUnique({ where: { id } });
+    return db ? this.mapProjectToDomain(db) : null;
+  }
+
+  async getProjectByKey(key: string): Promise<Project | null> {
+    const db = await prisma.project.findUnique({ where: { key: key.toUpperCase() } });
+    return db ? this.mapProjectToDomain(db) : null;
+  }
+
+  async listProjects(includeArchived?: boolean): Promise<Project[]> {
+    const where: any = {};
+    if (!includeArchived) where.status = 'ACTIVE';
+    const projects = await prisma.project.findMany({
+      where,
+      orderBy: { id: 'asc' },
+    });
+    return projects.map(this.mapProjectToDomain);
+  }
+
+  async updateProject(id: number, data: Partial<Pick<Project, 'name' | 'description' | 'color' | 'status'>>): Promise<Project> {
+    const updateData: any = { ...data };
+    const updated = await prisma.project.update({
+      where: { id },
+      data: updateData,
+    });
+    await this.invalidateCache();
+    return this.mapProjectToDomain(updated);
+  }
+
+  async deleteProject(id: number): Promise<void> {
+    // Archive instead of hard delete — preserve referential integrity
+    await prisma.project.update({
+      where: { id },
+      data: { status: 'ARCHIVED' },
+    });
+    await this.invalidateCache();
   }
 }
 

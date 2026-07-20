@@ -7,6 +7,24 @@ generator client {
   provider = "prisma-client-js"
 }
 
+model Project {
+  id          Int      @id @default(autoincrement())
+  name        String
+  key         String   @unique
+  description String?
+  color       String   @default("#6366f1")
+  status      String   @default("ACTIVE") // ACTIVE, ARCHIVED
+  createdBy   String   @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  stories     Story[]
+  sprints     Sprint[]
+
+  @@index([status])
+  @@map("projects")
+}
+
 model Story {
   id                 Int            @id @default(autoincrement())
   title              String
@@ -24,6 +42,9 @@ model Story {
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
 
+  projectId          Int?           @map("project_id")
+  project            Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
   sprintId           Int?           @map("sprint_id")
   sprint             Sprint?        @relation(fields: [sprintId], references: [id], onDelete: SetNull)
 
@@ -37,6 +58,7 @@ model Story {
   @@index([createdBy])
   @@index([assignee])
   @@index([sprintId])
+  @@index([projectId])
   @@index([status, priority])
   @@map("stories")
 }
@@ -51,9 +73,13 @@ model Sprint {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  projectId   Int?     @map("project_id")
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
   stories     Story[]
 
   @@index([status])
+  @@index([projectId])
   @@map("sprints")
 }
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { StoryType, StoryPriority, storyApi } from '../api/client';
-import { X, Plus, Trash2, Eye, Edit3, FileText, Send } from 'lucide-react';
+import { StoryType, StoryPriority, storyApi, Project } from '../api/client';
+import { X, Plus, Trash2, Eye, Edit3, FileText, Send, FolderKanban } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { Button } from './ui';
@@ -10,9 +10,13 @@ import { TYPE_META, PRIORITY_META } from '../lib/constants';
 interface CreateStoryModalProps {
   onClose: () => void;
   onSuccess: () => void;
+  defaultProjectId?: number | null;
+  projects?: Project[];
 }
 
-export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onSuccess }) => {
+export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
+  onClose, onSuccess, defaultProjectId, projects = [],
+}) => {
   const [title, setTitle] = React.useState('');
   const [description, setDescription] = React.useState('');
   const [type, setType] = React.useState<StoryType>('feature');
@@ -20,6 +24,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
   const [assignee, setAssignee] = React.useState('');
   const [estimate, setEstimate] = React.useState<number | ''>('');
   const [criteria, setCriteria] = React.useState<string[]>(['']);
+  const [projectId, setProjectId] = React.useState<number | ''>(defaultProjectId ?? '');
   const [submitting, setSubmitting] = React.useState(false);
   const [descMode, setDescMode] = React.useState<'edit' | 'preview'>('edit');
 
@@ -45,6 +50,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
         acceptanceCriteria: filteredCriteria,
         assignee: assignee || undefined,
         estimate: estimate || undefined,
+        projectId: projectId || undefined,
       });
       toast.success('需求已创建,等待审核');
       onSuccess();
@@ -74,6 +80,25 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ onClose, onS
           </div>
 
           <form id="create-story-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
+            {/* 项目选择 */}
+            {projects.length > 0 && (
+              <div className="space-y-1.5">
+                <label className="text-xs text-slate-500 font-medium uppercase tracking-wider flex items-center gap-1">
+                  <FolderKanban size={11} /> 所属项目
+                </label>
+                <select
+                  value={projectId}
+                  onChange={(e) => setProjectId(e.target.value ? parseInt(e.target.value) : '')}
+                  className="w-full input-field text-sm py-2.5"
+                >
+                  <option value="">不指定项目</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} ({p.key})</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {/* 标题 */}
             <div className="space-y-1.5">
               <label className="text-xs text-slate-500 font-medium uppercase tracking-wider">标题</label>

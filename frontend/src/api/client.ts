@@ -10,6 +10,7 @@ export type StoryStatus =
   | 'IN_PROGRESS' | 'DONE' | 'BLOCKED' | 'CANCELLED';
 export type ExecutionStatus = 'RUNNING' | 'SUCCESS' | 'FAILED';
 export type SprintStatus = 'PLANNED' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+export type ProjectStatus = 'ACTIVE' | 'ARCHIVED';
 
 export interface AcceptanceCriterion {
   text: string;
@@ -20,6 +21,18 @@ export interface Tag {
   id: number;
   name: string;
   color: string;
+}
+
+export interface Project {
+  id: number;
+  name: string;
+  key: string;
+  description?: string | null;
+  color: string;
+  status: ProjectStatus;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Story {
@@ -34,6 +47,8 @@ export interface Story {
   estimate?: number | null;
   dueDate?: string | null;
   sprintId?: number | null;
+  projectId?: number | null;
+  project?: Project | null;
   createdBy: string;
   reviewedBy?: string | null;
   reviewComment?: string | null;
@@ -74,6 +89,7 @@ export interface Sprint {
   startDate: string;
   endDate: string;
   status: SprintStatus;
+  projectId?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -131,7 +147,7 @@ export const authApi = {
 export const storyApi = {
   list: async (filters?: {
     status?: StoryStatus; priority?: StoryPriority; type?: StoryType;
-    assignee?: string; sprintId?: number; tagId?: number;
+    assignee?: string; sprintId?: number; tagId?: number; projectId?: number;
     page?: number; pageSize?: number; search?: string;
   }) => {
     const res = await api.get<{ stories: Story[]; total: number }>('/stories', { params: filters });
@@ -145,7 +161,7 @@ export const storyApi = {
 
   create: async (story: {
     title: string; description: string; type: StoryType; priority: StoryPriority;
-    acceptanceCriteria: string[]; assignee?: string; estimate?: number; sprintId?: number;
+    acceptanceCriteria: string[]; assignee?: string; estimate?: number; sprintId?: number; projectId?: number;
   }) => {
     const res = await api.post<Story>('/stories', story);
     return res.data;
@@ -380,6 +396,40 @@ export const reportApi = {
   getOverview: async (days: number = 30) => {
     const res = await api.get<ReportOverview>('/reports/overview', { params: { days } });
     return res.data;
+  },
+};
+
+// ============================================================
+// Project API — multi-project support
+// ============================================================
+export const projectApi = {
+  list: async (includeArchived?: boolean) => {
+    const res = await api.get<Project[]>('/projects', { params: { includeArchived: includeArchived ? 'true' : undefined } });
+    return res.data;
+  },
+
+  getById: async (id: number) => {
+    const res = await api.get<Project>(`/projects/${id}`);
+    return res.data;
+  },
+
+  getByKey: async (key: string) => {
+    const res = await api.get<Project>(`/projects/by-key/${key}`);
+    return res.data;
+  },
+
+  create: async (data: { name: string; key: string; description?: string; color?: string }) => {
+    const res = await api.post<Project>('/projects', data);
+    return res.data;
+  },
+
+  update: async (id: number, data: Partial<Pick<Project, 'name' | 'description' | 'color' | 'status'>>) => {
+    const res = await api.put<Project>(`/projects/${id}`, data);
+    return res.data;
+  },
+
+  archive: async (id: number) => {
+    await api.delete(`/projects/${id}`);
   },
 };
 

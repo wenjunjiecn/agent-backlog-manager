@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Story, storyApi } from './api/client';
+import { Story, storyApi, projectApi, Project } from './api/client';
 import Dashboard from './components/Dashboard';
 import StoryList from './components/StoryList';
 import StoryDetail from './components/StoryDetail';
@@ -9,6 +9,7 @@ import { ExecutionCenter } from './components/ExecutionCenter';
 import { ReportsCenter } from './components/ReportsCenter';
 import { IntegrationsCenter } from './components/IntegrationsCenter';
 import { SettingsCenter } from './components/SettingsCenter';
+import { ProjectsCenter } from './components/ProjectsCenter';
 import { NotificationBell } from './components/NotificationBell';
 import { Sidebar, type NavKey } from './components/Sidebar';
 import { Breadcrumb, type BreadcrumbItem } from './components/Breadcrumb';
@@ -40,6 +41,15 @@ const App: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // Multi-project support
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(
+    () => {
+      const stored = localStorage.getItem('abm_project_id');
+      return stored ? Number(stored) : null;
+    }
+  );
+
   // Role simulator (Epic 7.1: role-based default view)
   const [role, setRole] = useState<'human' | 'agent'>('human');
   const [user, setUser] = useState('admin-developer');
@@ -57,15 +67,39 @@ const App: React.FC = () => {
   const fetchStories = React.useCallback(async () => {
     setLoading(true); setError('');
     try {
-      const data = await storyApi.list({ page, pageSize });
+      const data = await storyApi.list({ page, pageSize, projectId: selectedProjectId ?? undefined });
       setStories(data.stories);
       setTotal(data.total);
     } catch (err: any) {
       setError(t('app.connectionError'));
     } finally { setLoading(false); }
-  }, [page, pageSize, t]);
+  }, [page, pageSize, t, selectedProjectId]);
 
   React.useEffect(() => { fetchStories(); }, [fetchStories, role]);
+
+  // Fetch projects on mount
+  const fetchProjects = React.useCallback(async () => {
+    try {
+      const data = await projectApi.list();
+      setProjects(data);
+      // 如果存储的 projectId 已不存在(被归档/删除),重置为 null
+      if (selectedProjectId && !data.find((p) => p.id === selectedProjectId)) {
+        setSelectedProjectId(null);
+        localStorage.removeItem('abm_project_id');
+      }
+    } catch (err: any) {
+      // 项目加载失败不阻塞主流程
+      console.error('Failed to load projects', err);
+    }
+  }, [selectedProjectId]);
+
+  React.useEffect(() => { fetchProjects(); }, []);
+
+  const handleProjectChange = React.useCallback((id: number | null) => {
+    setSelectedProjectId(id);
+    if (id) localStorage.setItem('abm_project_id', String(id));
+    else localStorage.removeItem('abm_project_id');
+  }, []);
 
   // Epic 4.1: SSE real-time updates
   useSSE((event) => {
@@ -95,6 +129,11 @@ const App: React.FC = () => {
 
   const handleNavChange = (key: NavKey) => {
     setActiveNav(key);
+    setSelectedStoryId(null);
+  };
+
+  const handleManageProjects = () => {
+    setActiveNav('projects');
     setSelectedStoryId(null);
   };
 
@@ -148,6 +187,8 @@ const App: React.FC = () => {
       items.push({ label: t('app.nav.integrations') });
     } else if (activeNav === 'settings') {
       items.push({ label: t('app.nav.settings') });
+    } else if (activeNav === 'projects') {
+      items.push({ label: '项目管理' });
     }
     return items;
   }, [activeNav, selectedStoryId, t]);
@@ -178,7 +219,15 @@ const App: React.FC = () => {
       />
 
       {/* 左侧 Sidebar */}
-      <Sidebar activeNav={activeNav} onNavChange={handleNavChange} pendingCount={pendingCount} />
+      <Sidebar
+        activeNav={activeNav}
+        onNavChange={handleNavChange}
+        pendingCount={pendingCount}
+        projects={projects}
+        selectedProjectId={selectedProjectId}
+        onProjectChange={handleProjectChange}
+        onManageProjects={handleManageProjects}
+      />
 
       {/* 主内容区 */}
       <div className="flex-1 flex flex-col min-w-0">
@@ -341,6 +390,8 @@ const App: React.FC = () => {
             <ExecutionCenter currentRole={role} currentUser={user} onSelectStory={setSelectedStoryId} />
           ) : activeNav === 'reports' ? (
             <ReportsCenter />
+          ) : activeNav === 'projects' ? (
+            <ProjectsCenter />
           ) : activeNav === 'integrations' ? (
             <IntegrationsCenter />
           ) : activeNav === 'settings' ? (
@@ -361,6 +412,8 @@ const App: React.FC = () => {
         <CreateStoryModal
           onClose={() => setIsCreateOpen(false)}
           onSuccess={() => { setIsCreateOpen(false); fetchStories(); }}
+          defaultProjectId={selectedProjectId}
+          projects={projects}
         />
       )}
 

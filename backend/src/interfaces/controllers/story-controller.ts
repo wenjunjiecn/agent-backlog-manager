@@ -12,7 +12,7 @@ export class StoryController {
   }
 
   create = async (req: AuthenticatedRequest, res: Response) => {
-    const { title, description, type, priority, acceptanceCriteria, assignee, estimate, dueDate, sprintId } = req.body;
+    const { title, description, type, priority, acceptanceCriteria, assignee, estimate, dueDate, sprintId, projectId } = req.body;
     if (!title || !description || !type || !priority) {
       throw new ValidationError('Missing required fields: title, description, type, priority');
     }
@@ -22,13 +22,13 @@ export class StoryController {
     const story = await this.service.createStory(
       title, description, type, priority,
       Array.isArray(acceptanceCriteria) ? acceptanceCriteria : [],
-      req.user!, req.role!, this.audit(req)
+      req.user!, req.role!, this.audit(req), projectId
     );
     res.status(201).json(story);
   };
 
   list = async (req: AuthenticatedRequest, res: Response) => {
-    const { status, priority, type, assignee, sprintId, tagId, page, pageSize, search } = req.query;
+    const { status, priority, type, assignee, sprintId, tagId, projectId, page, pageSize, search } = req.query;
     const filters: any = {};
     if (status) filters.status = status;
     if (priority) filters.priority = priority;
@@ -36,6 +36,7 @@ export class StoryController {
     if (assignee) filters.assignee = assignee as string;
     if (sprintId) filters.sprintId = parseInt(sprintId as string, 10);
     if (tagId) filters.tagId = parseInt(tagId as string, 10);
+    if (projectId) filters.projectId = parseInt(projectId as string, 10);
     if (page) filters.page = parseInt(page as string, 10);
     if (pageSize) filters.pageSize = Math.min(parseInt(pageSize as string, 10), 100);
     if (search) filters.search = search as string;

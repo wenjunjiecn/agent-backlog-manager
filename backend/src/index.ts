@@ -22,6 +22,7 @@ import { ExecutionService } from './application/execution-service';
 import { ExecutionController } from './interfaces/controllers/execution-controller';
 import { ReportService } from './application/report-service';
 import { ReportController } from './interfaces/controllers/report-controller';
+import { ProjectController } from './interfaces/controllers/project-controller';
 import { authMiddleware, requireRole, auditLogger } from './interfaces/middlewares/auth';
 import { asyncHandler, errorHandler } from './interfaces/middlewares/error-handler';
 import { createMcpServer } from './interfaces/mcp/mcp-handler';
@@ -112,6 +113,7 @@ const executionService = new ExecutionService();
 const executionController = new ExecutionController(executionService);
 const reportService = new ReportService();
 const reportController = new ReportController(reportService);
+const projectController = new ProjectController(storyService);
 
 // ============================================================
 // Auth routes (Epic 1.1)
@@ -216,6 +218,17 @@ app.delete('/api/stories/:id/tags/:tagId', writeLimiter, asyncHandler(storyContr
 app.get('/api/sprints', asyncHandler(sprintController.list));
 app.post('/api/sprints', requireRole(['human']), writeLimiter, asyncHandler(sprintController.create));
 app.put('/api/sprints/:id', requireRole(['human']), writeLimiter, asyncHandler(sprintController.update));
+
+// ============================================================
+// Projects — multi-project support
+// ============================================================
+app.use('/api/projects', authMiddleware, auditLogger);
+app.get('/api/projects', readLimiter, asyncHandler(projectController.list));
+app.get('/api/projects/:id', readLimiter, asyncHandler(projectController.getById));
+app.get('/api/projects/by-key/:key', readLimiter, asyncHandler(projectController.getByKey));
+app.post('/api/projects', requireRole(['human']), writeLimiter, asyncHandler(projectController.create));
+app.put('/api/projects/:id', requireRole(['human']), writeLimiter, asyncHandler(projectController.update));
+app.delete('/api/projects/:id', requireRole(['human']), writeLimiter, asyncHandler(projectController.archive));
 
 // Tags
 app.get('/api/tags', async (req, res) => { res.json(await storyService.listTags()); });

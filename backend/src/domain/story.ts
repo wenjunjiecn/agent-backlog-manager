@@ -14,10 +14,23 @@ export type StoryStatus =
   | 'CANCELLED';
 export type ExecutionStatus = 'RUNNING' | 'SUCCESS' | 'FAILED';
 export type SprintStatus = 'PLANNED' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+export type ProjectStatus = 'ACTIVE' | 'ARCHIVED';
 
 export interface AcceptanceCriterion {
   text: string;
   checked: boolean;
+}
+
+export interface Project {
+  id: number;
+  name: string;
+  key: string;
+  description?: string | null;
+  color: string;
+  status: ProjectStatus;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface Story {
@@ -32,6 +45,8 @@ export interface Story {
   estimate?: number | null;
   dueDate?: Date | null;
   sprintId?: number | null;
+  projectId?: number | null;
+  project?: Project | null;
   createdBy: string;
   reviewedBy?: string | null;
   reviewComment?: string | null;
@@ -53,6 +68,7 @@ export interface Sprint {
   startDate: Date;
   endDate: Date;
   status: SprintStatus;
+  projectId?: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -123,11 +139,13 @@ export const STORY_STATUSES: StoryStatus[] = [
   'CANCELLED',
 ];
 
+export const PROJECT_STATUSES: ProjectStatus[] = ['ACTIVE', 'ARCHIVED'];
+
 // ============================================================
 // Repository interface
 // ============================================================
 export interface IStoryRepository {
-  createStory(story: Omit<Story, 'id' | 'status' | 'createdAt' | 'updatedAt' | 'reviewedBy' | 'reviewComment' | 'tags'>): Promise<Story>;
+  createStory(story: Omit<Story, 'id' | 'status' | 'createdAt' | 'updatedAt' | 'reviewedBy' | 'reviewComment' | 'tags' | 'project'>): Promise<Story>;
   getStoryById(id: number): Promise<Story | null>;
   listStories(filters: {
     status?: StoryStatus;
@@ -136,6 +154,7 @@ export interface IStoryRepository {
     assignee?: string;
     sprintId?: number;
     tagId?: number;
+    projectId?: number;
     page?: number;
     pageSize?: number;
     search?: string;
@@ -156,7 +175,7 @@ export interface IStoryRepository {
 
   // Sprint
   createSprint(data: Omit<Sprint, 'id' | 'createdAt' | 'updatedAt'>): Promise<Sprint>;
-  listSprints(): Promise<Sprint[]>;
+  listSprints(projectId?: number): Promise<Sprint[]>;
   updateSprint(id: number, data: Partial<Sprint>): Promise<Sprint>;
 
   // Tags
@@ -171,4 +190,12 @@ export interface IStoryRepository {
   createNotification(n: Omit<Notification, 'id' | 'createdAt'>): Promise<Notification>;
   listNotifications(userId: string, unreadOnly?: boolean): Promise<Notification[]>;
   markNotificationRead(id: number): Promise<void>;
+
+  // Project
+  createProject(data: { name: string; key: string; description?: string; color?: string; createdBy: string }): Promise<Project>;
+  getProjectById(id: number): Promise<Project | null>;
+  getProjectByKey(key: string): Promise<Project | null>;
+  listProjects(includeArchived?: boolean): Promise<Project[]>;
+  updateProject(id: number, data: Partial<Pick<Project, 'name' | 'description' | 'color' | 'status'>>): Promise<Project>;
+  deleteProject(id: number): Promise<void>;
 }

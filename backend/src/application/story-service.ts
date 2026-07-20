@@ -1,6 +1,6 @@
 import {
   Story, StoryHistory, ExecutionLog, IStoryRepository,
-  StoryType, StoryPriority, StoryStatus, ExecutionStatus,
+  StoryType, StoryPriority, StoryStatus, ExecutionStatus, Project,
   isTransitionAllowed,
 } from '../domain/story';
 import { getCached, setCached } from '../infrastructure/redis';
@@ -24,12 +24,14 @@ export class StoryService {
     acceptanceCriteria: string[],
     createdBy: string,
     role: string,
-    audit?: AuditContext
+    audit?: AuditContext,
+    projectId?: number
   ): Promise<Story> {
     const story = await this.repo.createStory({
       title, description, type, priority,
       acceptanceCriteria: acceptanceCriteria.map((text) => ({ text, checked: false })),
       createdBy,
+      projectId: projectId || null,
     });
 
     // Epic 3.2: No more auto-approve for humans (governance).
@@ -68,11 +70,11 @@ export class StoryService {
 
   async listStories(filters: {
     status?: StoryStatus; priority?: StoryPriority; type?: StoryType;
-    assignee?: string; sprintId?: number; tagId?: number;
+    assignee?: string; sprintId?: number; tagId?: number; projectId?: number;
     page?: number; pageSize?: number; search?: string;
   }): Promise<{ stories: Story[]; total: number }> {
     // Cache key includes pagination & search (Epic 9.1)
-    const cacheKey = `stories:list:${filters.status || 'all'}:${filters.priority || 'all'}:${filters.type || 'all'}:${filters.assignee || 'all'}:${filters.sprintId || 'all'}:${filters.tagId || 'all'}:${filters.page || 1}:${filters.pageSize || 50}:${filters.search || 'none'}`;
+    const cacheKey = `stories:list:${filters.status || 'all'}:${filters.priority || 'all'}:${filters.type || 'all'}:${filters.assignee || 'all'}:${filters.sprintId || 'all'}:${filters.tagId || 'all'}:${filters.projectId || 'all'}:${filters.page || 1}:${filters.pageSize || 50}:${filters.search || 'none'}`;
     const cached = await getCached<{ stories: Story[]; total: number }>(cacheKey);
     if (cached) return cached;
 
@@ -104,7 +106,7 @@ export class StoryService {
 
   async updateStory(
     id: number,
-    fields: Partial<Omit<Story, 'id' | 'status' | 'createdAt' | 'updatedAt' | 'reviewedBy' | 'reviewComment' | 'tags'>>,
+    fields: Partial<Omit<Story, 'id' | 'status' | 'createdAt' | 'updatedAt' | 'reviewedBy' | 'reviewComment' | 'tags' | 'project'>>,
     changedBy: string,
     audit?: AuditContext
   ): Promise<Story> {
@@ -220,14 +222,15 @@ export class StoryService {
   }
 
   // Sprint
-  async createSprint(data: { name: string; goal?: string; startDate: string; endDate: string; status?: string }): Promise<any> {
+  async createSprint(data: { name: string; goal?: string; startDate: string; endDate: string; status?: string; projectId?: number }): Promise<any> {
     return this.repo.createSprint({
       name: data.name, goal: data.goal,
       startDate: new Date(data.startDate), endDate: new Date(data.endDate),
       status: (data.status as any) || 'PLANNED',
+      projectId: data.projectId || null,
     });
   }
-  async listSprints() { return this.repo.listSprints(); }
+  async listSprints(projectId?: number) { return this.repo.listSprints(projectId); }
   async updateSprint(id: number, data: any) { return this.repo.updateSprint(id, data); }
 
   // Tags
@@ -238,4 +241,40 @@ export class StoryService {
   // Notifications
   async listNotifications(userId: string, unreadOnly?: boolean) { return this.repo.listNotifications(userId, unreadOnly); }
   async markNotificationRead(id: number) { return this.repo.markNotificationRead(id); }
+
+  // ---- Project ----
+  async createProject(data: { name: string; key: string; description?: string; color?: string; createdBy: string }): Promise<Project> {
+    if (!data.name?.trim()) throw new ValidationError('Project name is required');
+    if (!data.key?.trim()) throw new ValidationError('Project key is required');
+    const normalizedKey = data.key.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    if (normalizedKey.length < 2) throw new ValidationError('Project key must be at least 2 alphanumeric characters');
+    if (normalizedKey.length > 10) throw new ValidationError('Project key must be at most 10 characters');
+    return this.repo.createProject({ ...data, key: normalizedKey });
+  }
+
+  async getProjectById(id: number): Promise<Project> {
+    const project = await this.repo.getProjectById(id);
+    if (!project) throw new NotFoundError(`Project with ID ${id} not found`);
+    return project;
+  }
+
+  async getProjectByKey(key: string): Promise<Project> {
+    const project = await this.repo.getProjectByKey(key);
+    if (!project) throw new NotFoundError(`Project with key "${key}" not found`);
+    return project;
+  }
+
+  async listProjects(includeArchived?: boolean) { return this.repo.listProjects(includeArchived); }
+
+  async updateProject(id: number, data: Partial<Pick<Project, 'name' | 'description' | 'color' | 'status'>>): Promise<Project> {
+    const project = await this.repo.getProjectById(id);
+    if (!project) throw new NotFoundError(`Project with ID ${id} not found`);
+    return this.repo.updateProject(id, data);
+  }
+
+  async archiveProject(id: number): Promise<void> {
+    const project = await this.repo.getProjectById(id);
+    if (!project) throw new NotFoundError(`Project with ID ${id} not found`);
+    await this.repo.deleteProject(id);
+  }
 }
